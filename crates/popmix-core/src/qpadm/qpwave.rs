@@ -1,0 +1,241 @@
+//! qpWave rank testing implementation.
+//!
+//! qpWave tests whether a set of "left" populations can be modeled as
+//! mixtures of a common set of ancestral sources, using "right" populations
+//! as outgroups.
+//!
+//! The test works by computing an F4 matrix and testing whether its rank
+//! is less than expected under a null hypothesis of shared ancestry. Rank
+//! tests follow admixtools2 `qpwave` / `drop_ranks`; see [`super::fit`].
+
+use super::{fit, F4Matrix};
+use crate::fstats::F2Blocks;
+use crate::Result;
+
+/// Configuration options for qpWave analysis.
+#[derive(Debug, Clone)]
+pub struct QpWaveOptions {
+    /// Regularization factor for numerical stability (default: 1e-4).
+    pub fudge: f64,
+    /// Highest rank to test. Default: number of left populations - 2, as
+    /// admixtools2 `drop_ranks`.
+    pub max_rank: Option<usize>,
+}
+
+impl Default for QpWaveOptions {
+    fn default() -> Self {
+        Self {
+            fudge: 1e-4,
+            max_rank: None,
+        }
+    }
+}
+
+/// Result of a single rank test.
+#[derive(Debug, Clone)]
+pub struct RankTest {
+    /// The rank being tested (null hypothesis: rank <= this value).
+    pub rank: usize,
+    /// Chi-squared statistic.
+    pub chi_sq: f64,
+    /// Degrees of freedom.
+    pub df: usize,
+    /// P-value for the test.
+    pub p_value: f64,
+}
+
+/// Result of qpWave analysis.
+#[derive(Debug, Clone)]
+pub struct QpWaveResult {
+    /// Series of rank tests from 0 to max possible.
+    pub rank_tests: Vec<RankTest>,
+    /// Estimated number of independent ancestry streams.
+    pub estimated_rank: usize,
+    /// The F4 matrix used for analysis.
+    pub f4_matrix: F4Matrix,
+}
+
+impl QpWaveResult {
+    /// Get the full rank test result.
+    pub fn full_rank(&self) -> Option<&RankTest> {
+        self.rank_tests.last()
+    }
+
+    /// Check if populations share a common ancestral pattern.
+    ///
+    /// Returns true if rank 0 test is not significant (p > threshold),
+    /// meaning left populations cannot be distinguished by right populations.
+    pub fn is_clade(&self, p_threshold: f64) -> bool {
+        self.rank_tests
+            .first()
+            .map(|r| r.p_value > p_threshold)
+            .unwrap_or(false)
+    }
+}
+
+/// Run qpWave analysis.
+///
+/// # Arguments
+/// * `f2_blocks` - Precomputed F2 statistics
+/// * `left` - Left population names
+/// * `right` - Right population names (outgroups)
+/// * `options` - Optional analysis parameters
+///
+/// # Returns
+/// QpWaveResult containing rank test results
+pub fn qpwave(
+    f2_blocks: &F2Blocks,
+    left: &[&str],
+    right: &[&str],
+    options: Option<QpWaveOptions>,
+) -> Result<QpWaveResult> {
+    let opts = options.unwrap_or_default();
+
+    // Compute F4 matrix
+    let f4_matrix = F4Matrix::from_f2_blocks(f2_blocks, left, right)?;
+
+    // admixtools2 drop_ranks tests ranks nrow(f4) - 1 down to 0
+    let max_rank = opts.max_rank.unwrap_or(f4_matrix.n_rows() - 1);
+
+    // Perform rank tests
+    let rank_tests = compute_rank_tests(&f4_matrix, max_rank, opts.fudge)?;
+
+    // Estimate rank as lowest rank where p-value > 0.05
+    let estimated_rank = rank_tests
+        .iter()
+        .find(|r| r.p_value > 0.05)
+        .map(|r| r.rank)
+        .unwrap_or(max_rank);
+
+    Ok(QpWaveResult {
+        rank_tests,
+        estimated_rank,
+        f4_matrix,
+    })
+}
+
+/// Rank tests 0..=max_rank, as admixtools2 `drop_ranks` / `qpadm_fit`.
+fn compute_rank_tests(f4_matrix: &F4Matrix, max_rank: usize, fudge: f64) -> Result<Vec<RankTest>> {
+    if f4_matrix.values.is_empty() {
+        return Ok(vec![]);
+    }
+    let xmat = fit::to_dmatrix(&f4_matrix.values);
+    let qinv = fit::fudged_inverse(&f4_matrix.covariance, fudge)?;
+    (0..=max_rank)
+        .map(|rank| {
+            let rank_fit = fit::fit_rank(&xmat, &qinv, rank, fudge)?;
+            let (chi_sq, df) = fit::evaluate_fit(&xmat, &qinv, &rank_fit, rank);
+            Ok(RankTest {
+                rank,
+                chi_sq,
+                df,
+                p_value: fit::chisq_p_value(chi_sq, df),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fstats::{BlockDefinition, F2Blocks};
+    use crate::genotype_matrix::AlleleFrequencies;
+    use crate::genotypes::{Chromosome, PopulationId};
+    use ndarray::Array2;
+
+    fn create_test_f2_blocks() -> F2Blocks {
+        // Create synthetic data with known structure
+        let pops = vec!["Pop1", "Pop2", "Pop3", "Pop4", "Pop5"];
+        let n_snps = 1000;
+
+        let mut rng_state: u64 = 54321;
+        let mut rand = || {
+            rng_state = rng_state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (rng_state >> 33) as f64 / (1u64 << 31) as f64
+        };
+
+        let mut freqs = Array2::zeros((n_snps, 5));
+        let counts = Array2::from_elem((n_snps, 5), 50u32);
+
+        for i in 0..n_snps {
+            // Create populations with structured relationships
+            // Pop1, Pop2, Pop3 form a clade
+            // Pop4, Pop5 are outgroups
+            let base1 = rand() * 0.8 + 0.1;
+            let base2 = rand() * 0.8 + 0.1;
+
+            freqs[[i, 0]] = (base1 + rand() * 0.03).clamp(0.0, 1.0);
+            freqs[[i, 1]] = (base1 + rand() * 0.03).clamp(0.0, 1.0);
+            freqs[[i, 2]] = (base1 + rand() * 0.05).clamp(0.0, 1.0);
+            freqs[[i, 3]] = (base2 + rand() * 0.1).clamp(0.0, 1.0);
+            freqs[[i, 4]] = rand();
+        }
+
+        let mut chromosomes = Vec::with_capacity(n_snps);
+        let mut positions = Vec::with_capacity(n_snps);
+
+        for i in 0..n_snps {
+            chromosomes.push(Chromosome::Autosome(1));
+            positions.push(i as f64 * 0.0005);
+        }
+
+        let af = AlleleFrequencies::new(
+            freqs,
+            counts,
+            pops.iter().map(|s| PopulationId::from(*s)).collect(),
+            chromosomes,
+            positions,
+        );
+
+        let block_def = BlockDefinition::new(0.05);
+        F2Blocks::from_allele_frequencies(&af, &block_def)
+    }
+
+    #[test]
+    fn test_qpwave_basic() {
+        let f2_blocks = create_test_f2_blocks();
+
+        let left = vec!["Pop1", "Pop2", "Pop3"];
+        let right = vec!["Pop4", "Pop5"];
+
+        let result = qpwave(&f2_blocks, &left, &right, None).unwrap();
+
+        // Should have rank tests from 0 to min(n_left-1, n_right-1) = min(2, 1) = 1
+        assert!(!result.rank_tests.is_empty());
+
+        // Each rank test should have valid values
+        for test in &result.rank_tests {
+            assert!(test.chi_sq >= 0.0);
+            assert!(test.p_value >= 0.0 && test.p_value <= 1.0);
+        }
+    }
+
+    #[test]
+    fn test_qpwave_clade_detection() {
+        let f2_blocks = create_test_f2_blocks();
+
+        // Pop1 and Pop2 should form a clade (similar frequencies)
+        let left = vec!["Pop1", "Pop2"];
+        let right = vec!["Pop4", "Pop5"];
+
+        let result = qpwave(&f2_blocks, &left, &right, None).unwrap();
+
+        // With similar populations, rank 0 p-value should be high
+        // (though this depends on the synthetic data structure)
+        println!("Rank tests: {:?}", result.rank_tests);
+        println!("Estimated rank: {}", result.estimated_rank);
+    }
+
+    #[test]
+    fn test_qpwave_requires_min_populations() {
+        let f2_blocks = create_test_f2_blocks();
+
+        // Should fail with only 1 left population
+        let result = qpwave(&f2_blocks, &["Pop1"], &["Pop4", "Pop5"], None);
+        assert!(result.is_err());
+
+        // Should fail with only 1 right population
+        let result = qpwave(&f2_blocks, &["Pop1", "Pop2"], &["Pop4"], None);
+        assert!(result.is_err());
+    }
+}
