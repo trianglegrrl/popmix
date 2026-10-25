@@ -1,0 +1,228 @@
+//! The weighted block jackknife (delete-m jackknife for unequal m).
+//!
+//! Blocks k = 1..g have lengths m_k (SNPs), n = Σ m_k and h_k = n / m_k. For
+//! a statistic that is a weighted mean of per-block values x_k the full-data
+//! value is θ = Σ m_k x_k / n and the leave-one-block-out value is
+//! θ_(k) = (θ − x_k m_k / n) / (1 − m_k / n). The jackknife estimate is
+//! θ_J = g θ − Σ_k (1 − m_k / n) θ_(k) and its variance, through the
+//! pseudo-values τ_k = h_k θ − (h_k − 1) θ_(k), is
+//! var = (1/g) Σ_k (τ_k − θ_J)² / (h_k − 1).
+//!
+//! Provenance: written from the clean-room specification
+//! `docs/cleanroom/jackknife.md`, after Busing, Meijer and van der Leeden
+//! 1999 (Statistics and Computing 9:3, "Delete-m jackknife for unequal m",
+//! eqs. 5 and 7) as used for f-statistics by Patterson et al. 2012, and
+//! checked against admixtools2's black-box outputs.
+
+use ndarray::Array2;
+
+/// θ = Σ m_k x_k / n over the given blocks, and n.
+fn weighted_mean(values: &[f64], lengths: &[f64]) -> (f64, f64) {
+    let (s, n) = values
+        .iter()
+        .zip(lengths)
+        .fold((0.0, 0.0), |(s, n), (x, m)| (s + x * m, n + m));
+    (s / n, n)
+}
+
+/// The blocks whose value is finite: their values and lengths.
+fn finite_blocks(values: &[f64], lengths: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    values
+        .iter()
+        .zip(lengths)
+        .filter(|(x, _)| x.is_finite())
+        .map(|(&x, &m)| (x, m))
+        .unzip()
+}
+
+/// The scaled deviations u_k = (τ_k − θ_J) / sqrt(h_k − 1) and θ_J, from
+/// leave-one-out values, the full-data value and the lengths of the blocks
+/// in use (all finite). The variance is (1/g) Σ u_k².
+fn deviations(loo: &[f64], lengths: &[f64], tot: f64) -> (Vec<f64>, f64) {
+    let g = loo.len() as f64;
+    let n: f64 = lengths.iter().sum();
+    let est = g * tot
+        - loo
+            .iter()
+            .zip(lengths)
+            .map(|(t, m)| (1.0 - m / n) * t)
+            .sum::<f64>();
+    let u = loo
+        .iter()
+        .zip(lengths)
+        .map(|(t, m)| {
+            let h = n / m;
+            let tau = h * tot - (h - 1.0) * t;
+            (tau - est) / (h - 1.0).sqrt()
+        })
+        .collect();
+    (u, est)
+}
+
+/// θ_J and the standard error sqrt((1/g) Σ u_k²).
+fn estimate_and_se(loo: &[f64], lengths: &[f64], tot: f64) -> (f64, f64) {
+    let (u, est) = deviations(loo, lengths, tot);
+    let var = u.iter().map(|x| x * x).sum::<f64>() / u.len() as f64;
+    (est, var.sqrt())
+}
+
+/// Jackknife estimate and standard error of a block mean.
+///
+/// Blocks whose value is not finite are left out entirely; `None` if none
+/// remains.
+pub fn block_jackknife(values: &[f64], lengths: &[f64]) -> Option<(f64, f64)> {
+    let (x, m) = finite_blocks(values, lengths);
+    if x.is_empty() {
+        return None;
+    }
+    let (tot, _) = weighted_mean(&x, &m);
+    Some(estimate_and_se(&leave_one_out(&x, &m), &m, tot))
+}
+
+/// Leave-one-block-out values θ_(k) of a block mean.
+///
+/// θ and n use only the finite blocks; a non-finite block's own value stays
+/// non-finite.
+pub fn leave_one_out(values: &[f64], lengths: &[f64]) -> Vec<f64> {
+    let (x, m) = finite_blocks(values, lengths);
+    let (tot, n) = weighted_mean(&x, &m);
+    values
+        .iter()
+        .zip(lengths)
+        .map(|(x, m)| (tot - x * m / n) / (1.0 - m / n))
+        .collect()
+}
+
+/// Leave-one-block-out values with every block given a value.
+///
+/// θ is the mean over the finite blocks; each θ_(k) then takes a non-finite
+/// block's value as 0, with m_k / n relative to the total length of all
+/// blocks.
+pub fn leave_one_out_nafix(values: &[f64], lengths: &[f64]) -> Vec<f64> {
+    let (x, m) = finite_blocks(values, lengths);
+    let (tot, _) = weighted_mean(&x, &m);
+    let n: f64 = lengths.iter().sum();
+    values
+        .iter()
+        .zip(lengths)
+        .map(|(&x, m)| {
+            let x = if x.is_finite() { x } else { 0.0 };
+            (tot - x * m / n) / (1.0 - m / n)
+        })
+        .collect()
+}
+
+/// Jackknife estimate and standard error from given leave-one-out values
+/// and a given full-data value `tot`, for statistics that are not block
+/// means (such as ratios).
+///
+/// Blocks with a non-finite θ_(k) are left out; `None` if none remains.
+pub fn jackknife_with_total(loo: &[f64], lengths: &[f64], tot: f64) -> Option<(f64, f64)> {
+    let (t, m) = finite_blocks(loo, lengths);
+    if t.is_empty() {
+        return None;
+    }
+    Some(estimate_and_se(&t, &m, tot))
+}
+
+/// Jackknife estimates and covariance of several block-mean statistics
+/// (`stats[s][k]`).
+///
+/// Only the blocks where every statistic is finite are used (`None` if
+/// fewer than two). The covariance of statistics s and t is
+/// (1/g) Σ_k u_sk u_tk with u_sk = (τ_sk − θ_J,s) / sqrt(h_k − 1).
+pub fn block_jackknife_cov(stats: &[Vec<f64>], lengths: &[f64]) -> Option<(Vec<f64>, Array2<f64>)> {
+    let keep: Vec<usize> = (0..lengths.len())
+        .filter(|&k| stats.iter().all(|s| s[k].is_finite()))
+        .collect();
+    if keep.len() < 2 {
+        return None;
+    }
+    let m: Vec<f64> = keep.iter().map(|&k| lengths[k]).collect();
+    let g = keep.len() as f64;
+
+    let (u, ests): (Vec<Vec<f64>>, Vec<f64>) = stats
+        .iter()
+        .map(|s| {
+            let x: Vec<f64> = keep.iter().map(|&k| s[k]).collect();
+            let (tot, _) = weighted_mean(&x, &m);
+            deviations(&leave_one_out(&x, &m), &m, tot)
+        })
+        .unzip();
+
+    let p = stats.len();
+    let mut cov = Array2::zeros((p, p));
+    for a in 0..p {
+        for b in a..p {
+            let c = u[a].iter().zip(&u[b]).map(|(x, y)| x * y).sum::<f64>() / g;
+            cov[[a, b]] = c;
+            cov[[b, a]] = c;
+        }
+    }
+    Some((ests, cov))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use approx::assert_relative_eq;
+
+    #[test]
+    fn test_equal_blocks_give_the_standard_jackknife() {
+        // With equal lengths the weighted jackknife is the delete-one
+        // jackknife: var = (g - 1)/g * sum (loo - mean loo)^2.
+        let x = [1.0, 2.0, 4.0, 7.0];
+        let g = x.len() as f64;
+        let mean = x.iter().sum::<f64>() / g;
+        let loo: Vec<f64> = x.iter().map(|v| (mean * g - v) / (g - 1.0)).collect();
+        let var = (g - 1.0) / g * loo.iter().map(|l| (l - mean).powi(2)).sum::<f64>();
+        let (est, se) = block_jackknife(&x, &[5.0; 4]).unwrap();
+        assert_relative_eq!(est, mean, max_relative = 1e-14);
+        assert_relative_eq!(se, var.sqrt(), max_relative = 1e-14);
+    }
+
+    #[test]
+    fn test_covariance_diagonal_is_the_single_statistic_variance() {
+        let x = vec![0.3, -0.1, 0.8, 0.2, 0.5];
+        let y = vec![1.0, 0.7, 0.2, 0.9, 0.4];
+        let lengths = [120.0, 80.0, 95.0, 130.0, 60.0];
+        let (ests, cov) = block_jackknife_cov(&[x.clone(), y.clone()], &lengths).unwrap();
+        for (s, v) in [x, y].iter().enumerate() {
+            let (est, se) = block_jackknife(v, &lengths).unwrap();
+            assert_relative_eq!(ests[s], est, max_relative = 1e-12);
+            assert_relative_eq!(cov[[s, s]], se * se, max_relative = 1e-12);
+        }
+        assert_eq!(cov[[0, 1]], cov[[1, 0]]);
+        assert!(cov[[0, 1]] < 0.0, "x and y move in opposite directions");
+    }
+
+    #[test]
+    fn test_jackknife_with_total_of_a_block_mean_is_the_plain_jackknife() {
+        let x = [0.3, -0.1, 0.8, 0.2, 0.5];
+        let lengths = [120.0, 80.0, 95.0, 130.0, 60.0];
+        let tot =
+            x.iter().zip(&lengths).map(|(v, l)| v * l).sum::<f64>() / lengths.iter().sum::<f64>();
+        let loo = leave_one_out(&x, &lengths);
+        let (est, se) = jackknife_with_total(&loo, &lengths, tot).unwrap();
+        let (est2, se2) = block_jackknife(&x, &lengths).unwrap();
+        assert_relative_eq!(est, est2, max_relative = 1e-12);
+        assert_relative_eq!(se, se2, max_relative = 1e-12);
+    }
+
+    #[test]
+    fn test_nafix_counts_missing_blocks_as_zero() {
+        let loo = leave_one_out_nafix(&[1.0, f64::NAN, 3.0], &[1.0, 1.0, 2.0]);
+        // tot = (1 + 6) / 3 over the finite blocks; rel = l / 4
+        let tot = 7.0 / 3.0;
+        assert_relative_eq!(loo[1], tot / 0.75, max_relative = 1e-14);
+        assert_relative_eq!(loo[2], (tot - 3.0 * 0.5) / 0.5, max_relative = 1e-14);
+    }
+
+    #[test]
+    fn test_non_finite_blocks_are_left_out() {
+        let with_nan = block_jackknife(&[1.0, f64::NAN, 3.0], &[2.0, 9.0, 1.0]).unwrap();
+        let without = block_jackknife(&[1.0, 3.0], &[2.0, 1.0]).unwrap();
+        assert_eq!(with_nan, without);
+        assert!(block_jackknife(&[f64::NAN], &[1.0]).is_none());
+    }
+}
