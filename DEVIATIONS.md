@@ -869,6 +869,26 @@ Checked black-box with AdmixTools 8 convertf.
   stops with the file and line. A map of all zeros is still read, and f2
   blocks then fall back to 2 Mb of physical distance, as in admixtools2.
 
+## convertf (AdmixTools 8.0.2): reading a text .geno
+
+Checked black-box with AdmixTools 8 convertf on damaged copies of the
+family data (hardening/torture.py, TASKS.md Q1).
+
+### Matched, not corrected
+
+- **A digit other than 0, 1, 2 or 9 is refused** (convertf: "bad
+  character 3"), with the line.
+- **More .geno lines than .snp SNPs is refused** (convertf: "too many
+  lines in file"); a .snp one line short is the same file.
+
+### Differences, not reproduced
+
+- **A letter in a .geno is refused.** convertf reads `X` in a .geno as
+  missing for every sample of that SNP, not only the one it stands for;
+  popmix refuses it with the line, as it refuses other digits. Not
+  reproduced: it silently drops good genotypes. popmix 1.0.0 read any
+  such character as missing for its sample alone.
+
 ## PLINK 2: writing VCF
 
 `convertf -of vcf` (and `merge -of vcf`) checked against PLINK 2's
@@ -908,3 +928,10 @@ Checked black-box with plink2 `--vcf` and AdmixTools 8 convertf
 - **Only biallelic SNPs.** Multiallelic records, indels and symbolic
   alleles are skipped and counted (plink2 `--snps-only just-acgt
   --max-alleles 2`).
+- **A genotype that is not one is refused.** In a biallelic record a GT
+  holds one or two alleles, each 0, 1 or `.`; `0/1/1`, `0/5`, `10/0`,
+  `A/B` or an empty GT stops popmix with the line and the sample, as an
+  out-of-range allele stops plink2. popmix 1.0.0 read them as missing.
+  A call with a missing allele, the half-call `./1` among them, is
+  missing (plink2 refuses a half-call unless `--vcf-half-call` says
+  otherwise).

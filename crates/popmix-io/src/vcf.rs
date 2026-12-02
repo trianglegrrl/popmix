@@ -215,23 +215,43 @@ enum Line {
 /// a time in parallel.
 const BATCH_BYTES: usize = 16 << 20;
 
-/// The genotype code (0, 1, 2; 3 missing) of a sample's GT, as
-/// [`parse_vcf_gt`] reads it, without allocating for the usual `a|b`.
+/// The genotype code (0, 1, 2; 3 missing) of a sample's GT in a biallelic
+/// record, without allocating for the usual `a|b`; None if it is not one:
+/// an allele other than 0, 1 or `.`, more than two alleles, or an empty one.
+/// A call with a missing allele (`./.`, `.`, the half-call `./1`) is
+/// missing; a haploid call is homozygous, as plink2 reads it.
 #[inline]
-fn gt_code(gt: &[u8]) -> u8 {
+fn gt_code(gt: &[u8]) -> Option<u8> {
     if let [a @ (b'0' | b'1'), b'|' | b'/', b @ (b'0' | b'1')] = gt {
-        return (a - b'0') + (b - b'0');
+        return Some((a - b'0') + (b - b'0'));
     }
-    std::str::from_utf8(gt)
-        .ok()
-        .and_then(parse_vcf_gt)
-        .unwrap_or(Genotype::Missing) as u8
+    let mut alleles = gt.split(|&c| c == b'/' || c == b'|');
+    let allele = |a: &[u8]| match a {
+        b"0" => Some(Some(0u8)),
+        b"1" => Some(Some(1u8)),
+        b"." => Some(None),
+        _ => None,
+    };
+    let first = allele(alleles.next()?)?;
+    let second = match alleles.next() {
+        None => None,
+        Some(a) => Some(allele(a)?),
+    };
+    if alleles.next().is_some() {
+        return None;
+    }
+    Some(match (first, second) {
+        (Some(a), None) => 2 * a,
+        (Some(a), Some(Some(b))) => a + b,
+        _ => Genotype::Missing as u8,
+    })
 }
 
 /// Parse data line `number` (1-based, for errors) of a VCF of `n_samples`
 /// samples, packing its genotypes as PACKEDANCESTRYMAP does (the first
 /// sample in a byte's high bits).
-fn parse_line(path: &Path, number: usize, line: &[u8], n_samples: usize) -> Result<Line> {
+fn parse_line(path: &Path, number: usize, line: &[u8], names: &[Sample]) -> Result<Line> {
+    let n_samples = names.len();
     let line = line.strip_suffix(b"\r").unwrap_or(line);
     if line.is_empty() || line[0] == b'#' {
         return Ok(Line::Blank);
@@ -284,7 +304,18 @@ fn parse_line(path: &Path, number: usize, line: &[u8], n_samples: usize) -> Resu
     let mut record = vec![0u8; n_samples.div_ceil(4)];
     for (s, field) in samples.iter().enumerate() {
         let code = match field.split(|&c| c == b':').nth(gt_idx) {
-            Some(gt) => gt_code(gt),
+            Some(gt) => gt_code(gt).ok_or_else(|| {
+                PopmixError::parse(
+                    path,
+                    number,
+                    format!(
+                        "invalid genotype {:?} for sample {} (a biallelic record's GT holds \
+                         alleles 0, 1 or ., one or two of them)",
+                        text(gt),
+                        names[s].id
+                    ),
+                )
+            })?,
             None => Genotype::Missing as u8,
         };
         record[s / 4] |= code << (6 - 2 * (s % 4));
@@ -342,6 +373,12 @@ fn scan_vcf(path: &Path, is_gzipped: bool) -> Result<Scan> {
         number += 1;
         let text = String::from_utf8_lossy(&line);
         let text = text.trim_end_matches(['\n', '\r']);
+        // a byte-order mark before the first line
+        let text = if number == 1 {
+            text.trim_start_matches('\u{feff}')
+        } else {
+            text
+        };
         if text.starts_with("##") || text.is_empty() {
             continue;
         }
@@ -375,7 +412,6 @@ fn scan_vcf(path: &Path, is_gzipped: bool) -> Result<Scan> {
             "No samples found in VCF header",
         ));
     }
-    let n_samples = samples.len();
 
     let mut snps = Vec::new();
     let mut skipped = VcfSkipped::default();
@@ -419,7 +455,7 @@ fn scan_vcf(path: &Path, is_gzipped: bool) -> Result<Scan> {
                     let lo = if i == 0 { 0 } else { ends[i - 1] };
                     let line = &buf[lo..ends[i]];
                     let line = line.strip_suffix(b"\n").unwrap_or(line);
-                    parse_line(path, start + i, line, n_samples)
+                    parse_line(path, start + i, line, &samples)
                 })
                 .collect();
             for line in parsed {
@@ -507,7 +543,7 @@ mod tests {
 #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\tc\td\te\r\n\
 1\t10\t.\tA\tG\t.\t.\t.\tGT:DP\t0|1:3\t1/1\t./.:0\t0/.\t1\r\n\
 1\t20\trs2\tA\tAT\t.\t.\t.\tGT\t0|1\t1/1\t0/0\t0/0\t0\r\n\
-1\t30\trs3\tC\tT\t.\t.\t.\tDP:GT\t3:0/0\t4:1|0\t5\t6:10/0\t7:0\r\n";
+1\t30\trs3\tC\tT\t.\t.\t.\tDP:GT\t3:0/0\t4:1|0\t5\t6:./0\t7:0\r\n";
         let vcf = dir.path().join("x.vcf");
         std::fs::write(&vcf, text).unwrap();
         let gz = dir.path().join("x.vcf.gz");
@@ -519,12 +555,24 @@ mod tests {
             assert_eq!(reader.skipped().not_snp, 1);
             let ids: Vec<&str> = reader.snps().iter().map(|s| s.id.as_str()).collect();
             assert_eq!(ids, ["1:10", "rs3"]);
-            // 0/. and 10/0 are not calls popmix reads: missing; a lone 0 is HomRef
+            // 0/. and ./0 are half-calls, read as missing; a lone 0 is HomRef
             assert_eq!(
                 decoded(reader),
                 vec![vec![1, 2, 3, 3, 2], vec![0, 1, 3, 3, 0]]
             );
         }
+    }
+
+    #[test]
+    fn an_allele_index_past_a_biallelic_record_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let vcf = dir.path().join("x.vcf");
+        let text = "##fileformat=VCFv4.2\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\n\
+1\t10\t.\tA\tG\t.\t.\t.\tGT\t0|1\t10/0\n";
+        std::fs::write(&vcf, text).unwrap();
+        let err = VcfReader::new(&vcf).err().expect("10/0 is refused");
+        assert!(err.to_string().contains("\"10/0\" for sample b"), "{err}");
     }
 
     // TDD RED: Test GT parsing

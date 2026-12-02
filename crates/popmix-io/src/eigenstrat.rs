@@ -101,14 +101,30 @@ impl EigenstratReader {
 
         // Read through the file
         let mut out_idx = 0;
+        let to_the_end = range.end == self.snps.len();
         for (line_num, line_result) in reader.lines().enumerate() {
             // Skip lines before range
             if line_num < range.start {
                 continue;
             }
-            // Stop after range
+            // Stop after range; a range that ends at the last SNP checks
+            // that the .geno holds no more (convertf refuses that file too)
             if line_num >= range.end {
-                break;
+                if !to_the_end {
+                    break;
+                }
+                let line = line_result.map_err(|e| PopmixError::io(e, &geno_path))?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                return Err(PopmixError::parse(
+                    &geno_path,
+                    line_num + 1,
+                    format!(
+                        "the .geno has more lines than the {} SNPs in the .snp",
+                        self.snps.len()
+                    ),
+                ));
             }
 
             let line = line_result.map_err(|e| PopmixError::io(e, &geno_path))?;
@@ -126,8 +142,7 @@ impl EigenstratReader {
 
             // Parse genotypes
             for (sample_idx, &byte) in line_bytes.iter().enumerate() {
-                let geno = Genotype::from_eigenstrat_char(byte).unwrap_or(Genotype::Missing);
-                data[[out_idx, sample_idx]] = geno as u8;
+                data[[out_idx, sample_idx]] = geno_char(&geno_path, line_num + 1, byte)? as u8;
             }
 
             out_idx += 1;
@@ -174,10 +189,10 @@ impl EigenstratReader {
                 ));
             }
 
-            return Ok(line_bytes
+            return line_bytes
                 .iter()
-                .map(|&b| Genotype::from_eigenstrat_char(b).unwrap_or(Genotype::Missing))
-                .collect());
+                .map(|&b| geno_char(&geno_path, line_num + 1, b))
+                .collect();
         }
 
         Err(PopmixError::parse(
@@ -232,12 +247,28 @@ impl EigenstratReader {
     }
 }
 
+/// One character of a text .geno: 0, 1, 2 or 9 (missing). Any other is an
+/// error naming the line: convertf refuses other digits, and reads a letter
+/// as missing for the whole SNP, so no reading of it is safe.
+pub(crate) fn geno_char(path: &str, line: usize, byte: u8) -> Result<Genotype> {
+    Genotype::from_eigenstrat_char(byte).ok_or_else(|| {
+        PopmixError::parse(
+            path,
+            line,
+            format!(
+                "invalid genotype {:?} (a .geno holds 0, 1, 2 or 9)",
+                byte as char
+            ),
+        )
+    })
+}
+
 /// Read a .ind file (EIGENSTRAT sample metadata).
 ///
 /// Format: SAMPLE_ID SEX POPULATION (whitespace-separated)
 pub fn read_ind_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
     let path = path.as_ref();
-    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    let content = crate::read_text(path)?;
 
     let mut samples = Vec::new();
 
@@ -273,7 +304,7 @@ pub fn read_ind_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
 /// Note: Column order differs from PLINK .bim (SNP_ID is first, CHR is second)
 pub fn read_snp_file(path: impl AsRef<Path>) -> Result<Vec<Snp>> {
     let path = path.as_ref();
-    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    let content = crate::read_text(path)?;
     crate::parse_lines(&content, |line_num, line| {
         parse_snp_line(path, line_num, line)
     })

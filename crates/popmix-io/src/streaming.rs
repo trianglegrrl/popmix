@@ -197,13 +197,23 @@ pub struct SnpMajor {
 const BED_CODES: [u8; 4] = [2, 3, 1, 0];
 
 /// popmix genotype codes of text EIGENSTRAT characters: 0, 1, 2, and
-/// missing for 9 and anything else, as the text reader reads them.
+/// missing for 9 (open_text refuses any other character).
 const TEXT_CODES: [u8; 256] = {
     let mut codes = [3u8; 256];
     codes[b'0' as usize] = 0;
     codes[b'1' as usize] = 1;
     codes[b'2' as usize] = 2;
     codes
+};
+
+/// The characters a text .geno may hold.
+const VALID_TEXT: [bool; 256] = {
+    let mut ok = [false; 256];
+    ok[b'0' as usize] = true;
+    ok[b'1' as usize] = true;
+    ok[b'2' as usize] = true;
+    ok[b'9' as usize] = true;
+    ok
 };
 
 impl SnpMajor {
@@ -285,6 +295,18 @@ impl SnpMajor {
         let line = n_samples + 1;
         if map.len() != n_snps * line || (0..n_snps).any(|i| map[i * line + n_samples] != b'\n') {
             return Ok(None);
+        }
+        // any character but 0, 1, 2 and 9 is refused, as the text reader does
+        if let Some(at) = map
+            .chunks_exact(line)
+            .position(|rec| rec[..n_samples].iter().any(|&b| !VALID_TEXT[b as usize]))
+        {
+            let rec = &map[at * line..at * line + n_samples];
+            let byte = *rec
+                .iter()
+                .find(|&&b| !VALID_TEXT[b as usize])
+                .expect("found above");
+            crate::eigenstrat::geno_char(&geno_path.to_string_lossy(), at + 1, byte)?;
         }
         Ok(Some(SnpMajor {
             path: geno_path.to_path_buf(),

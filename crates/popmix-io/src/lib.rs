@@ -231,6 +231,17 @@ pub use writers::{
 /// trimmed line)`, in parallel: the file is cut at line ends into pieces of
 /// about a megabyte, each piece's first line number counted first. The
 /// results are in file order, and the error is the first bad line's.
+/// A text file's contents without the byte-order mark some Windows editors
+/// write at its start, which would otherwise end up in the first sample's
+/// or SNP's name.
+pub(crate) fn read_text(path: &std::path::Path) -> Result<String> {
+    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    Ok(match content.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => content,
+    })
+}
+
 pub(crate) fn parse_lines<T: Send>(
     content: &str,
     parse: impl Fn(usize, &str) -> Result<T> + Sync,

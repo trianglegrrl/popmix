@@ -243,7 +243,7 @@ impl PlinkReader {
 /// We use FID as population and IID as sample ID.
 pub fn read_fam_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
     let path = path.as_ref();
-    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    let content = crate::read_text(path)?;
 
     let mut samples = Vec::new();
 
@@ -278,7 +278,7 @@ pub fn read_fam_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
 /// position is in Morgans, or in centimorgans if any exceeds 10 (see
 /// [`crate::to_morgans`]).
 fn read_bim_file(path: &Path) -> Result<Vec<Snp>> {
-    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    let content = crate::read_text(path)?;
     let mut snps = crate::parse_lines(&content, |line_num, line| {
         parse_bim_line(path, line_num, line)
     })?;
