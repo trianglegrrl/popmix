@@ -62,6 +62,7 @@ they move, and the public API is settled before features add to it.
    Windows after 1.0), K2, K8.
 7. **Release.** C8-C11, L7, L8 (before the release candidate), C12, then
    L4, L5, L6; C7 (a lawyer) with the review's questions.
+8. **Hardening on live data** (after 1.0.0). Q1, Q2, Q3, Q4, Q5, Q6, Q7.
 
 ## A. Wrong results (P0)
 
@@ -858,7 +859,7 @@ thread count.
   3.14 (`.github/scripts/check-wheel.sh`); `gil_used = true` until popmix is
   tested on free-threaded Python. `convertf`/`merge` moved to `convert.rs`
   and VCF input to `vcf_input.rs` (`lib.rs` 3,628 to 3,152 lines, I7).
-- [ ] **L4. Release:** create `trianglegrrl/popmix`, push, run `release.yml`
+- [x] **L4. Release:** *Done 2026-12-02: v1.0.0 on 722d4b1, on PyPI (four abi3 wheels and the sdist; installed back and run), GitHub Release made for the Zenodo DOI. Found on the way: ubuntu-latest moved to 26.04 without Python 3.9 (release runners pinned to 24.04), the pypi environment allowed branches `v*` but not tags, and pypi.org had no trusted publisher (only TestPyPI did).* create `trianglegrrl/popmix`, push, run `release.yml`
   by hand, tag `v1.0.0` (PyPI trusted publisher is configured).
 - [ ] **L5. Bioconda:** recipe from the PyPI sdist and sha256, local build,
   PR to bioconda-recipes.
@@ -1019,4 +1020,49 @@ thread count.
   `GENO <n> <m> 0`, so AdmixTools 8 convertf aborts on popmix's packed files
   ("indiv file has changed since genotype file was created"). Found by
   K3's test. [confirmed]
+
+## Q. Hardening on live data (P1, after 1.0.0)
+
+The goldens show popmix matches the reference tools on inputs we chose.
+These feed it inputs we did not choose, at full size, and treat every
+disagreement, crash or silent wrong answer as a bug: shrink it to a small
+reproduction, a failing test, the fix (DEVIATIONS.md when the reference is
+wrong). Runs on GCP (project computation-big, not touching other VMs) and
+here under nice with at most 4 jobs. Public data with clear terms only, never
+AADR v62.0 or v66.0; the user's own chachapoya reads (SRR1298755) included.
+Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
+
+- [ ] **Q1. A torture corpus of real files:** VCFs from GATK, DeepVariant,
+  bcftools and imputation servers (half-calls `./1`, `*` alleles, no GT,
+  `chr` prefixes, alt contigs, X/Y/MT, BCF, plain and bgzipped); PLINK sets
+  with duplicate IDs or position 0; labels with spaces and non-ASCII; and
+  mutated copies of good files (truncated, wrong counts, swapped columns).
+  Each must give the right answer or a clear error: a panic, a hang or a
+  silent wrong result fails.
+- [ ] **Q2. Invariance on real data,** no reference tool needed: results
+  unchanged when samples or SNPs are shuffled, at any thread count, and
+  after a round trip through every convertf format; f4(A,B;C,D) =
+  -f4(B,A;C,D); a duplicated sample is caught, not double-counted.
+- [ ] **Q3. Differential sweeps against the reference tools:** random
+  configurations drawn from real data (population quartets, qpAdm sources
+  and outgroups, graphs, sample subsets, SNP filters), run in popmix and in
+  admixtools2, smartpca, plink2, DATES, ADMIXTURE, compared at the CLAUDE.md
+  tolerances; thousands of cases, every disagreement logged. f-statistics,
+  then qpAdm/qpGraph, then PCA and KING, then DATES, ROLLOFF, ADMIXTURE.
+- [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
+  transitions only, blocks with no data for a population (singular qpAdm
+  covariance, qpGraph that never converges, DATES on a sparse chromosome);
+  the chachapoya reads aligned and called (pileupCaller) into a real
+  low-coverage sample, merged with AADR.
+- [ ] **Q5. Merges across releases and builds:** AADR with HGDP+1kGP
+  (`/references/pgsc_HGDP+1kGP_v1.tar.zst`), SGDP and 1000G 30x; strand
+  flips, A/T and C/G SNPs, mismatched reference alleles, GRCh37 against
+  GRCh38. These fail silently, so each must be refused or right.
+- [ ] **Q6. Full scale and profiling:** all of AADR v66.p1 1240K (~17k
+  individuals) and 1000G 30x (~80M sites, GRCh38): peak memory, streaming,
+  thread scaling and time for every command next to the reference tools;
+  a regression budget in the benchmarks (section E).
+- [ ] **Q7. Published results replicated:** headline qpAdm and qpGraph
+  models from Haak et al. 2015 and Lazaridis et al. 2016 on AADR, against
+  the published tables within what the change of data release allows.
 
