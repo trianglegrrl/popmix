@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,21 @@ DATES = Path(__file__).parent / "dates"
 
 def md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def differences(ours: object, shipped: object, where: str = "") -> list[str]:
+    """Where two JSON values differ: floats to 1e-12 relative, the rest exactly."""
+    if isinstance(ours, float) and isinstance(shipped, float):
+        return [] if math.isclose(ours, shipped, rel_tol=1e-12) else [where]
+    if isinstance(ours, dict) and isinstance(shipped, dict):
+        if ours.keys() != shipped.keys():
+            return [where]
+        return [d for k in ours for d in differences(ours[k], shipped[k], f"{where}.{k}")]
+    if isinstance(ours, list) and isinstance(shipped, list):
+        if len(ours) != len(shipped):
+            return [where]
+        return [d for i, (a, b) in enumerate(zip(ours, shipped)) for d in differences(a, b, f"{where}[{i}]")]
+    return [] if ours == shipped else [where]
 
 
 @pytest.mark.slow
@@ -40,6 +56,9 @@ def test_build_is_reproducible(tmp_path):
     # (numpy 1.26.4 built them, 2.0.2 rebuilds them byte for byte)
     ours["simulation"].pop("numpy")
     shipped["simulation"].pop("numpy")
-    assert ours == shipped
+    # the files must match byte for byte; the tract summaries are sums of
+    # floats, whose last digit varies with the numpy and the maths library
+    assert ours["outputs"] == shipped["outputs"]
+    assert differences(ours, shipped) == []
     for ext in ("geno", "snp", "ind"):
         assert md5(DATES / f"family_chr20_22.{ext}") == shipped["outputs"][f"family_chr20_22.{ext}"]
