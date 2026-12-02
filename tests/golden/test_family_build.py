@@ -31,6 +31,8 @@ def test_build_is_reproducible(tmp_path):
     spec = importlib.util.spec_from_file_location("build_family", DATES / "build_family.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
+    if not Path(build.CONVERTF).exists():
+        pytest.skip("AdmixTools 8 convertf not installed (POPMIX_CONVERTF)")
     build.main(tmp_path)
     ours = json.loads((tmp_path / "family_truth.json").read_text(encoding="utf-8"))
     shipped = json.loads((DATES / "family_truth.json").read_text(encoding="utf-8"))
