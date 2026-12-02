@@ -271,7 +271,7 @@ Tasks:
   `admixtools:::` internals marked GPL-3 or rewritten on the public API;
   AI use stated; the README's non-affiliation line; `rds.py`'s provenance
   comment. (S4-S7, N4, N8, N10)
-- [ ] **C12. Removed code out of the public history:** after C9 and C10,
+- [x] **C12. Removed code out of the public history:** *Done 2026-12-02 (b053ef8): `git filter-repo` dropped 16 paths from every commit and 140 pre-rule file versions; all 347 commits kept, the tree at HEAD unchanged; main and v1.0.0rc1 force-pushed; cited hashes remapped. The old history is in a private bundle; GitHub's cached views of old commits need a GitHub Support purge.* after C9 and C10,
   `git filter-repo` drops the paths of every translation removed in C2 (GPL
   admixtools2 and R, ALDER, DATES), the old READ module and the DATES data
   from every commit; force-push main and the tags. The user decided it
