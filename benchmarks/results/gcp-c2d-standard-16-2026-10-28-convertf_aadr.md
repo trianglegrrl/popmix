@@ -1,4 +1,4 @@
-Measured 2026-10-28 on AMD EPYC 7B13 (16 threads, 62.8 GB); popmix 1.0.0 (c9f07b8), admixtools2 unavailable; median of 1 runs after a warm-up run.
+Measured 2026-10-28 on AMD EPYC 7B13 (16 threads, 62.8 GB); popmix 1.0.0 (a60f92b), admixtools2 unavailable; median of 1 runs after a warm-up run.
 
 | Analysis | Reference | Reference time | popmix time (threads) | Speed-up | Peak memory, ref / popmix | Agreement | Same output at every thread count |
 |---|---|---|---|---|---|---|---|

@@ -127,9 +127,9 @@ installed come first.
 
 ## Status (2026-10-25)
 
-Done: all of Phase A and B (commits 45b7898 to 10a6a45), C1 plots
-(019b86a), C2 cleanup (a35ccd5), PCA output independent of the thread count
-(4ab0928). C3/C4 prepared locally:
+Done: all of Phase A and B (commits 56602c0 to af83ca3), C1 plots
+(f706172), C2 cleanup (d90386c), PCA output independent of the thread count
+(3208cd4). C3/C4 prepared locally:
 
 - bioconda: `recipes/meta.yaml` builds from the git tree; the local
   conda-build (Python 3.11, conda-forge) builds the package and passes its

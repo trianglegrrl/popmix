@@ -10,7 +10,7 @@ Provenance: the serialization format as the "R Internals" manual describes
 it ("Serialization Formats"), checked by reading the f2 directories
 admixtools2 2.0.10 writes and by admixtools2 reading the ones popmix writes
 (tests/golden/test_f2_dirs_admixtools2.py), and by round trips
-(tests/python/test_rds.py). Written before the provenance rule (ec93f28);
+(tests/python/test_rds.py). Written before the provenance rule (29d5367);
 not compared with R's source.
 """
 

@@ -1,6 +1,6 @@
 # Review tasks
 
-Findings of the five-reviewer pre-release review of commit fc7d00c
+Findings of the five-reviewer pre-release review of commit fb8f4b7
 (2026-10-25), plus the decisions that came out of it. Work through them one
 at a time, TDD as always; tick a box when its fix and test are committed and
 note the commit.
@@ -65,29 +65,29 @@ they move, and the public API is settled before features add to it.
 
 ## A. Wrong results (P0)
 
-- [x] **A1. VCF genotypes inverted on conversion and merge.** *Done in 51c2f98.* `vcf.rs:113-118`
+- [x] **A1. VCF genotypes inverted on conversion and merge.** *Done in ba8b0e9.* `vcf.rs:113-118`
   stores the ALT dosage with column 5 = REF, but an EIGENSTRAT digit counts
   copies of column 5; `merge.rs:86-105` then "flips" on allele letters. A
   REF=A sample `0/0` becomes GG in EIGENSTRAT and PLINK output (plink2 reads
   it back as GG); merging VCF with AADR mirrors the user's samples.
   PG [confirmed]
-- [x] **A2. Pseudohaploid samples not detected outside packed EIGENSTRAT.** *Done in a22fb64.*
+- [x] **A2. Pseudohaploid samples not detected outside packed EIGENSTRAT.** *Done in e9bcacc.*
   `popmix-python/src/lib.rs:1466-1484` never calls `detect_ploidy` for
   PLINK, text EIGENSTRAT, VCF or PED; nor does `read_genotypes()
   .allele_frequencies()` (README "Method 1"). Same samples: f2(A, Anc) 0.0206
   packed vs 0.0485 text/PLINK. Affects f2, FST, f3, qpGraph for aDNA.
   admixtools2 corrects PLINK input. PG [confirmed]
-- [x] **A3. f3/f4 wrong when a population repeats.** *Done in e3d4f45.* `fstats/f3_f4.rs:75-86,
+- [x] **A3. f3/f4 wrong when a population repeats.** *Done in 5e053b7.* `fstats/f3_f4.rs:75-86,
   ~132` read the self-pair block value −2p(1−p)/(n−1) (the comment in
   `fstats/f2.rs:58-69` claiming f2(A,A)=0 is false); admixtools2 zeroes the
   diagonal. f3(French; French, Yoruba) = −0.00288, z = −177
   (should be 0); f4(F,Y;F,S) 6% off f3(F;Y,S). Check qpdstat/qp3pop with
   `unique_only=False`. PD [confirmed]
-- [x] **A4. Saturated qpAdm (dof 0) reported as p = 1, "Good model fit".** *Done in 982142e.*
+- [x] **A4. Saturated qpAdm (dof 0) reported as p = 1, "Good model fit".** *Done in 78815e5.*
   `qpadm/fit.rs:464-467`; admixtools2 gives p = NA (checked: French.DG =
   Han.DG + Yoruba.DG, right Mbuti.DG, Chimp.REF, weights 1.22/−0.22).
   Not in DEVIATIONS.md. PR, PG [confirmed]
-- [x] **A5. Unknown, duplicated or overlapping populations accepted.** *Done in 6190214.*
+- [x] **A5. Unknown, duplicated or overlapping populations accepted.** *Done in d14f165.*
   - `extract_f2(..., ["French","Yoruba","NoSuchPop"])` succeeds; every
     statistic with it returns `None` [confirmed]. Other paths drop the name or
     give `n_blocks == 0` (`genotype_matrix.rs:267`, `streaming.rs:68`)
@@ -101,23 +101,23 @@ they move, and the public API is settled before features add to it.
     PD [reviewer-verified]
   - `filter_populations` documented as "silently ignored"; F2Blocks
     `f2/f3/f4/fst` return `Option`, merging "unknown" with "no data" RS
-- [x] **A6. Ploidy rule misclassifies diploids.** *Done in 820af03.* "Pseudohaploid if no het in
+- [x] **A6. Ploidy rule misclassifies diploids.** *Done in bf2376b.* "Pseudohaploid if no het in
   the first 1,000 SNPs" (DEVIATIONS.md "Matched, not corrected") halves the
   hets of AADR NA18606.DG, a high-coverage genome, changing f2. By our own
   policy: fix by default (as `sfs` `pseudohaploid="detect"`), old rule under
   compat. PR [reviewer-verified from docs]
-- [x] **A7. Multiallelic VCF records miscoded.** *Done in aede4ec.* `vcf.rs:110-118` sums allele
+- [x] **A7. Multiallelic VCF records miscoded.** *Done in a775133.* `vcf.rs:110-118` sums allele
   indices: ALT=G,T with GT 0/2 (A/T het) written as homozygous G; indels kept
   as one-letter SNPs (AT/A → `A A`); ALT='.' sites kept; no warning.
   PG [reviewer-verified]
-- [x] **A8. `f2_matrix()` disagrees with `f2()`.** *Done in 8493780.* `f2_blocks.rs:550-565`
+- [x] **A8. `f2_matrix()` disagrees with `f2()`.** *Done in 13d6133.* `f2_blocks.rs:550-565`
   unweighted mean of block means vs the length-weighted estimate.
   PD [suspected, from code]
-- [x] **A9. DATES/ALDER sums may depend on thread count.** *Done in 99266cc.* `rayon::reduce`
+- [x] **A9. DATES/ALDER sums may depend on thread count.** *Done in 56f5505.* `rayon::reduce`
   over floats in `dates/ld_decay.rs:304,324`, `alder/ldcorr.rs:100` (the
-  pattern fixed for PCA in 4ab0928). Identical at 1/3/4/16 threads on 4 test
+  pattern fixed for PCA in 3208cd4). Identical at 1/3/4/16 threads on 4 test
   samples, too few to rule out. PD [suspected]
-- [x] **A10. Merge drops or corrupts SNPs silently.** *Done in dbf87e2.* No strand flipping
+- [x] **A10. Merge drops or corrupts SNPs silently.** *Done in 376d567.* No strand flipping
   (opposite-strand SNPs dropped: 13,333 of 20,000 kept, reason not printed;
   `snps_mismatch`/`snps_strand_ambiguous` counted, never shown); PLINK `0`
   allele treated as mismatch, so a single new pseudohaploid sample gives
@@ -135,51 +135,51 @@ they move, and the public API is settled before features add to it.
 
 ## B. Crashes and input validation (P0)
 
-- [x] **B1. Out-of-range `snp_range` aborts Python.** *Done in 86cdd8e.* `popmix-io/src/plink.rs:142`
+- [x] **B1. Out-of-range `snp_range` aborts Python.** *Done in f94f8cd.* `popmix-io/src/plink.rs:142`
   `read_snp_range` (and `read_snp(idx)`) never checks bounds:
   `read_plink(HO_public, (0, 10**9))` → uncatchable 72 GB allocation abort;
   smaller values panic. RS [reviewer-verified]
-- [x] **B2. Bad options panic.** *Done in cc6fad0.* `rolloff.rs:388` `binsize=0` → capacity
+- [x] **B2. Bad options panic.** *Done in ad6ebbb.* `rolloff.rs:388` `binsize=0` → capacity
   overflow `PanicException`; tiny binsize → OOM abort. Validate options up
   front; sweep the ~15 unchecked `f64 as usize` casts (`ld_decay.rs:166,236,
   312,468,496,554,609`, `alder/mod.rs:248,264`, `f3_f4.rs:189,252`,
   `sfs.rs:146`, `streaming.rs:185`). RS [reviewer-verified]
-- [x] **B3. Non-ASCII query panics.** *Done in 3513377.* `popmix-python/src/lib.rs:952`
+- [x] **B3. Non-ASCII query panics.** *Done in 797a7cf.* `popmix-python/src/lib.rs:952`
   `&query_lower[..3]`; `suggest_populations(P, "ééé", 5)`. RS [confirmed]
-- [x] **B4. NaN panics.** *Done in c5efc9c.* (`qpwave_pairs.rs:54` and the rotation sort fixed
+- [x] **B4. NaN panics.** *Done in 76ed8b5.* (`qpwave_pairs.rs:54` and the rotation sort fixed
   with A4.) `partial_cmp(..).unwrap()` at `qpwave_pairs.rs:54`,
   `qpgraph/fitting.rs:85`, `dates/ld_decay.rs:275` (sorts input positions),
   `lib.rs:2082,2348`; use `f64::total_cmp`. RS, AI [suspected] (All four
   sites fixed; no `partial_cmp(..).unwrap()` is left.)
-- [x] **B5. Errors swallowed in model loops.** *Done in 8771f69.* (Names are checked before the
+- [x] **B5. Errors swallowed in model loops.** *Done in 271652f.* (Names are checked before the
   loops since A5, so a typo is an error; the `Err(_) => continue` remain.) `qpadm/rotate.rs:156`,
   `qpadm/qpwave_pairs.rs:110` `Err(_) => continue`: a typo returns `Ok` with
   zero models. Validate names first; skip only a typed singular-matrix error.
   RS [reviewer-verified] (Rotation also skips, and counts, models with more
   sources than outgroups, which cannot be tested.)
 - [x] **B6. A test that no user input can panic or abort through the Python
-  API** *Done in 12622c4.* (fuzz/property test over the bindings). RS
-- [x] **B7. `.ind`/`.fam` count not checked against the genotype file.** *Done in d5ddb03.* The
+  API** *Done in 74f24c5.* (fuzz/property test over the bindings). RS
+- [x] **B7. `.ind`/`.fam` count not checked against the genotype file.** *Done in 88705e7.* The
   packed `.geno` header (`GENO 28 20000`) is never read; deleting one `.ind`
   line silently relabels every later sample (f2 0.0292 → 0.0230). Same for
   PLINK `.fam`. PG [reviewer-verified] (A `.bed` has no counts: its size
   check catches a lost `.fam` line only when the record length changes.)
-- [x] **B8. Text-format parsing defaults.** *Done in 2a11b67.* `eigenstrat.rs:294` unparsable cM
+- [x] **B8. Text-format parsing defaults.** *Done in fb8722d.* `eigenstrat.rs:294` unparsable cM
   becomes 0; `.snp` must have 6 columns (EIGENSOFT accepts 4); alleles
   truncated to one character. PG [reviewer-verified] (convertf 8 also
   requires 6 columns and keeps an allele's first character: matched. Only
   the genetic position is now stricter than convertf.)
-- [x] **B9. Unsorted SNPs give wrong blocks.** *Done in f829c01.* `fstats/blocks.rs:77-97` never
+- [x] **B9. Unsorted SNPs give wrong blocks.** *Done in aa8f97f.* `fstats/blocks.rs:77-97` never
   checks order; a decreasing position does not start a block. PD, PG
   [suspected]
-- [x] **B10. VCF haploid calls and FILTER.** *Done in d8b6a5a.* Haploid `1` (male chrX) becomes
+- [x] **B10. VCF haploid calls and FILTER.** *Done in 4ca8b39.* Haploid `1` (male chrX) becomes
   missing; FILTER ignored. Only matters with `--all-chromosomes`.
   PG [reviewer-verified]
-- [x] **B11. Graph search aborted by one singular candidate** *Done in 4487bec.*
+- [x] **B11. Graph search aborted by one singular candidate** *Done in a28870a.*
   (`graph_search.rs` `collect::<Result<_>>`). PD [suspected, from code]
-- [x] **B12. CLI flattens errors.** *Done in c4aab05.* ~25 `except Exception as e: echo; exit 1`
+- [x] **B12. CLI flattens errors.** *Done in 50198d3.* ~25 `except Exception as e: echo; exit 1`
   and `except Exception: pass` at `cli/__init__.py:73`. AI
-- [x] **B13. `admixture_cv` folds truncated to u8** *Done in 0ad353c.* (`admixture.rs:741`) when
+- [x] **B13. `admixture_cv` folds truncated to u8** *Done in 505f8a5.* (`admixture.rs:741`) when
   folds > 256. RS
 - [x] **B14. CLI options ignored without a word:** `qp3pop --outgroup-mode`
   and `--no-bias-correction` with `--f2-dir`; `sfs --joint` with
@@ -217,11 +217,11 @@ Research (2026-10-25, Perplexity plus primary sources):
 - Not legal advice. A lawyer's review before 1.0.0 removes the residual risk.
 
 Tasks:
-- [x] **C1. Provenance audit.** *Done in 6fe4e9f.* For every module, record what it was written
+- [x] **C1. Provenance audit.** *Done in ab4e447.* For every module, record what it was written
   from (paper, documentation, black-box reference output, or reference
   source) and whether any GPL source was translated. Flag modules whose
   structure, names or comments follow admixtools2 R code or R's C source.
-- [x] **C2. Rewrite flagged modules from neutral sources.** *Done: rewritten clean-room from docs/cleanroom/ (1a84440, 1c4cd69, f367488, a07192a, 4cea177, 77f3f64, 3c4984f, 734f710, 05663c2, f8412a5, 0a12912), or removed (589be68, 9ed980b); see PROVENANCE.md.* The audit's list (PROVENANCE.md): qpadm/fit.rs, lazadm.rs, qpgraph_fit.rs
+- [x] **C2. Rewrite flagged modules from neutral sources.** *Done: rewritten clean-room from docs/cleanroom/ (ae3abfa, 1809069, 0d0bf4b, aa0a263, 5ecbfcb, 1b436e9, 0a7335f, f813165, 0640e80, 44ad526, 9fa1533), or removed (843915f, 4c2cb64); see PROVENANCE.md.* The audit's list (PROVENANCE.md): qpadm/fit.rs, lazadm.rs, qpgraph_fit.rs
   edge lengths, graph_search.py, qpfstats.py, graph_constraints.py,
   simulate.py, classic.py (admixtools2, GPL-3); all of alder/ (ALDER 1.03,
   academic use only); rcompat/lbfgsb.rs (R, GPL-2+; re-base on BSD 3.0);
@@ -234,19 +234,19 @@ Tasks:
   verified black-box against R; admixtools2 algorithms from Patterson et al.
   2012, Harney et al. 2021, Maier et al. 2023 and black-box outputs. The
   golden tests stay the oracle.
-- [x] **C3. Remove source-line pointers into GPL code** *Done with the TASKS update after 6fe4e9f.* from comments and
+- [x] **C3. Remove source-line pointers into GPL code** *Done with the TASKS update after ab4e447.* from comments and
   docs (file and line references), keeping behaviour descriptions.
-- [x] **C4. NOTICE / THIRD-PARTY file** *Done in 6fe4e9f.* with the BSD attributions (Broad
+- [x] **C4. NOTICE / THIRD-PARTY file** *Done in ab4e447.* with the BSD attributions (Broad
   library, L-BFGS-B, MT19937) and any other required notices.
-- [x] **C5. Process change (CLAUDE.md, `.cursor/rules`):** *Done in b556631.* implement from
+- [x] **C5. Process change (CLAUDE.md, `.cursor/rules`):** *Done in 7bb27d0.* implement from
   papers, documentation and reference outputs; do not translate or consult
   GPL source while writing code. The R source can still be run as an oracle.
-- [x] **C6. Check the remaining tools' licences** *Done in 6fe4e9f.* (ALDER, ROLLOFF, READv2,
+- [x] **C6. Check the remaining tools' licences** *Done in ab4e447.* (ALDER, ROLLOFF, READv2,
   ADMIXTURE, EIGENSOFT top-level) and record them in C4.
 - [ ] **C7. Optional: legal review** of the result before tagging 1.0.0.
   An independent review (2026-10-29, an AI reviewer, not legal advice) found
   the items below; its questions for a lawyer go with them.
-- [x] **C8. Wheels carry every licence they must:** *Done in fcce84a (THIRDPARTY.yml of 176 crates in every wheel and the sdist, checked at release; NOTICE verbatim per component; MIT AND BSD-3-Clause everywhere; nf-core meta.yml with L6).* the L-BFGS-B licence and
+- [x] **C8. Wheels carry every licence they must:** *Done in 3206978 (THIRDPARTY.yml of 176 crates in every wheel and the sdist, checked at release; NOTICE verbatim per component; MIT AND BSD-3-Clause everywhere; nf-core meta.yml with L6).* the L-BFGS-B licence and
   the licences of the Rust crates compiled into the extension (BSD-2 numpy
   and atomic-wait, Apache-2.0 nalgebra, ...) in `license-files`, checked by
   a test on the built wheels; NOTICE with each component's licence
@@ -254,17 +254,17 @@ Tasks:
   L-BFGS-B's holders); one licence statement everywhere (README, CITATION.cff
   and the nf-core meta.yml say MIT only); copyright holder and authors. (B2,
   S1, S2, N7)
-- [x] **C9. READ kinship rewritten clean-room:** *Done in 29b6dd2 (spec bfe86c4 from the papers, README and 17 black-box runs; a separate implementer; READv2 goldens and the full suite pass).* it was written with READv2's
+- [x] **C9. READ kinship rewritten clean-room:** *Done in 8270f56 (spec 58cfcb9 from the papers, README and 17 black-box runs; a separate implementer; READv2 goldens and the full suite pass).* it was written with READv2's
   GPL-3 source in view (`kinship/read.rs` names `blockJN_SE`; DEVIATIONS.md
   quotes its code) and PROVENANCE.md calls it independent. A specification
   from the papers and READv2's output, a separate implementer, the READv2
   goldens still passing. (B3)
-- [x] **C10. DATES example data replaced:** *Done in 407ca71 to 98d6e5a.* `tests/golden/dates/family_chr20_22.*`
+- [x] **C10. DATES example data replaced:** *Done in 9487429 to 28fdfcd.* `tests/golden/dates/family_chr20_22.*`
   is DATES's unlicensed example data (HGDP genomes), used by the skill and
   the nf-core tests. Replace it with an AADR v66.p1 (CC0) subset and
   simulated admixed samples; regenerate the goldens that read it. (S3)
   The nf-core modules' test data and snapshots still need the new files.
-- [x] **C11. Provenance records corrected:** *Done in fb819dc and 761e39f.* DEVIATIONS.md's process
+- [x] **C11. Provenance records corrected:** *Done in 6bc6dee and dcdf63d.* DEVIATIONS.md's process
   without "the reference source"; the entries and comments that show
   knowledge of GPL internals reworded and recorded in PROVENANCE.md
   (`streaming.rs`, `qpgraph_fit.rs`); the R generators that call
@@ -279,7 +279,7 @@ Tasks:
 
 ## D. Release blockers: dead code, docs, platform (P0)
 
-- [x] **D1. Delete the unused "ergonomics" layer** *Done in 53c02fc.* (from b0ff796):
+- [x] **D1. Delete the unused "ergonomics" layer** *Done in 300bdc3.* (from e29b4a8):
   `python/popmix/cli/{rich_output,formatters,statistics,batch}.py`,
   `python/popmix/reports/`, `python/popmix/multiqc/`, `python/popmix/schemas/`,
   their tests, and the `[cli]`, `[reports]`, `[multiqc]`, `[formats]` extras
@@ -293,43 +293,43 @@ Tasks:
   - and the qpAdm "Good Fit"/PASS/FAIL labels that ignore feasibility, with
     the weight chart clipped to [0, 100]% (`reports/html_report.py:225-231,
     ~330`, `cli/formatters.py:165`, `cli/rich_output.py:372,421`) PR
-- [x] **D2. README matches the program.** *Done in 619dc5a.* Remove or implement `qpadm-batch`,
+- [x] **D2. README matches the program.** *Done in 2f67a7c.* Remove or implement `qpadm-batch`,
   `dates-batch`, `--report`, `-o/--output-file`, yaml/parquet/ndjson formats,
   "Rich styling (default)", "schema-validated" JSON, `multiqc --module
   popmix` (README.md:654-760); `extract_f2(prefix)` without populations
   ("slow, computes all pairs") but `populations` is required; "streaming
   extraction for large datasets" true only for PACKEDANCESTRYMAP.
   AI, PD [confirmed for qpadm-batch, dates-batch, --report]
-- [x] **D3. TESTING.md from real counts and commands** *Done in 240794c.* (claims 111/26/10 Rust
+- [x] **D3. TESTING.md from real counts and commands** *Done in aa00c19.* (claims 111/26/10 Rust
   tests and "26 passed"; documents `popmix f2 --snp-range`, which only
   `extract-f2` has; lists the dead modules). AI [reviewer-verified]
-- [x] **D4. Test every documented command.** *Done in 619dc5a.* A test that runs each `popmix …`
+- [x] **D4. Test every documented command.** *Done in 2f67a7c.* A test that runs each `popmix …`
   line in README/TESTING with `--help` and checks its flags exist. AI
-- [x] **D5. Rename the 23 files with `:` in their names** *Done in 87ea173.*
+- [x] **D5. Rename the 23 files with `:` in their names** *Done in adc2e42.*
   (`tests/golden/dates/Simulation_French_Yoruba/Simulation.out:1` …) so
   Windows can check out the repo; the release workflow's Windows job fails
   otherwise. AI [confirmed]
-- [x] **D6. Remove or mark experimental the legacy `fit_graph`** *Done in 080e504.*
+- [x] **D6. Remove or mark experimental the legacy `fit_graph`** *Done in 6143c02.*
   (`qpgraph/fitting.rs`, Levenberg-Marquardt, two `#[allow(dead_code)]` at
   293 and 468, exported as `pm.fit_graph`, no golden test). AI, RS
-- [x] **D7. Remove tracked scaffolding** *Done in fdec296.* (`.cursor/plans/ergonomics.md`),
+- [x] **D7. Remove tracked scaffolding** *Done in ab10aac.* (`.cursor/plans/ergonomics.md`),
   stray comments ("Actually, let's use…" at `f2_blocks.rs:446`). AI, RS
-- [x] **D8. Fix the stale tolerance example** *Done in 0d0b1ec.* (hard-coded `0.0623`,
+- [x] **D8. Fix the stale tolerance example** *Done in 93a75db.* (hard-coded `0.0623`,
   `abs < 0.0001`) in CLAUDE.md and `.cursor/rules/004-testing.mdc`, which
   contradicts the tolerance table. AI
 
 ## E. Benchmarks against the reference tools, visible (P0)
 
-- [x] **E1. Benchmark harness.** *Done in 05bb262.* For each analysis, run popmix and the
+- [x] **E1. Benchmark harness.** *Done in 15dddbb.* For each analysis, run popmix and the
   reference tool on identical inputs, N repeats (default 5): wall time, CPU
   time, peak RSS, threads; median, IQR, coefficient of variation.
-- [x] **E2. Agreement in the same run.** *Done in 05bb262.* Max absolute and relative difference
+- [x] **E2. Agreement in the same run.** *Done in 15dddbb.* Max absolute and relative difference
   of every output against the reference, pass/fail at the CLAUDE.md
   tolerances.
 - [x] **E3. Variation.** popmix across repeats and thread counts (1, 2, 4, 8,
   all), expected bit-identical; the reference tools' own run-to-run spread
   where they are stochastic (ADMIXTURE seeds, qpGraph starts, find_graphs).
-  (popmix across 1/4/16 threads: done in 05bb262, identical in every case;
+  (popmix across 1/4/16 threads: done in 15dddbb, identical in every case;
   ADMIXTURE, qpGraph and find_graphs: each tool's spread over seeds 1-3 is
   in its case's agreement; qpGraph's best of 10 starts spreads by 1e-13
   (popmix) and 0 (admixtools2), find_graphs' evolutionary search by 8e-12.)
@@ -360,12 +360,12 @@ Tasks:
     the cache.
 - [x] **E5. Scaling curves** in SNPs, samples, populations and threads, up to
   full AADR v66.p1 (23,089 samples × 1.23M SNPs). *Done: `benchmarks/scaling.py`,
-  results in 5c1c90c; the findings are F14, F17 and F18.*
+  results in 7209e38; the findings are F14, F17 and F18.*
 - [x] **E6. Report.** Results as JSON in the repo with tool versions and
   machine details; a script renders tables and charts to an HTML page
   (published as an artifact) and a summary in README. A small-data subset
   runs in CI so regressions show up. *Done: report_html.py, README
-  (1919738), ci.yml with benchmarks/smoke.py; the workflow has not yet run
+  (3c8cfee), ci.yml with benchmarks/smoke.py; the workflow has not yet run
   on GitHub.*
 
 ## F. Performance and scalability (requirement)
@@ -379,14 +379,14 @@ thread count.
   straight into allele frequencies, as packed `.geno` does; today
   `extract_f2` fallback (`lib.rs:1464`), `geno_fstats.rs:53`, `sfs.rs:78` call
   `read_all()` into `Array2<u8>` (21.7 GB for AADR). PD [reviewer-verified]
-  Progress: PLINK .bed is read in place like packed .geno (memory-mapped SNP-major reader: rows, ploidy, parallel frequencies) by extract_f2, the SFS, KING/READ, PCA, ADMIXTURE and the genotype f-statistics (5ef0734): KING at 1,000 samples 17.7 s / 2.1 GB to 13.3 s / 1.0 GB. Text EIGENSTRAT whose lines are one character per sample (as popmix, convertf and admixtools2 write it) is read in place too, by every analysis above and by convertf and merge: extract_f2 of 16 populations from 473 x 1.2M text 6.9 s / 2.0 GB to 0.9 s / 1.2 GB; other text (CRLF, padded) goes through the reader. VCF is read once (it was read twice), lines parsed in parallel batches while a thread decompresses, genotypes held packed (2 bits, not a byte) and read through the same SnpMajor code: 1000G chr22 (2,504 x 1.06M) to packed 283 s / 2.8 GB to 16-22 s / 0.8 GB, identical output. Done: every format is read in place or, for VCF, packed in memory.
+  Progress: PLINK .bed is read in place like packed .geno (memory-mapped SNP-major reader: rows, ploidy, parallel frequencies) by extract_f2, the SFS, KING/READ, PCA, ADMIXTURE and the genotype f-statistics (d3cdfef): KING at 1,000 samples 17.7 s / 2.1 GB to 13.3 s / 1.0 GB. Text EIGENSTRAT whose lines are one character per sample (as popmix, convertf and admixtools2 write it) is read in place too, by every analysis above and by convertf and merge: extract_f2 of 16 populations from 473 x 1.2M text 6.9 s / 2.0 GB to 0.9 s / 1.2 GB; other text (CRLF, padded) goes through the reader. VCF is read once (it was read twice), lines parsed in parallel batches while a thread decompresses, genotypes held packed (2 bits, not a byte) and read through the same SnpMajor code: 1000G chr22 (2,504 x 1.06M) to packed 283 s / 2.8 GB to 16-22 s / 0.8 GB, identical output. Done: every format is read in place or, for VCF, packed in memory.
 - [x] **F2. DATES/ALDER/ROLLOFF read only the samples they need** from a
   prefix (`popmix dates` loads the whole matrix, `cli/__init__.py:1198`). PD
-  Done: `read_genotypes(prefix, populations=[...])` reads only those samples; `popmix dates` uses it; ROLLOFF already streamed (9f0a1ac).
+  Done: `read_genotypes(prefix, populations=[...])` reads only those samples; `popmix dates` uses it; ROLLOFF already streamed (4d30da3).
 - [x] **F3. Streaming `merge` and `convertf`** (row iterators; today both
   inputs plus output are in memory, ~65 GB for two AADR-sized files).
   PD, PG
-  Progress: convertf from packed .geno or .bed to EIGENSTRAT, ANCESTRYMAP, PACKEDANCESTRYMAP or PLINK streams one SNP at a time (0bcf74c): 3,970 samples 15 s, 1.3 GB resident (mostly the mapped input) instead of the 4.9 GB matrix. `merge` of two packed .geno or .bed inputs streams too (MergedRows, read in place): 2 x 1,201 samples 22.7 s / 6.3 GB to 8.7 s / 1.3 GB, byte-identical. PED and TGENO output (stored sample by sample) are written from 256 MB blocks of samples read in place, from convertf and merge (SampleGenotypes): AADR 1,201 samples to TGENO 17.2 s / 2.1 GB to 2.6 s / 1.05 GB, to PED 79 s / 2.1 GB to 18 s / 1.0 GB (5.9 GB written), byte-identical. Done.
+  Progress: convertf from packed .geno or .bed to EIGENSTRAT, ANCESTRYMAP, PACKEDANCESTRYMAP or PLINK streams one SNP at a time (5e958e1): 3,970 samples 15 s, 1.3 GB resident (mostly the mapped input) instead of the 4.9 GB matrix. `merge` of two packed .geno or .bed inputs streams too (MergedRows, read in place): 2 x 1,201 samples 22.7 s / 6.3 GB to 8.7 s / 1.3 GB, byte-identical. PED and TGENO output (stored sample by sample) are written from 256 MB blocks of samples read in place, from convertf and merge (SampleGenotypes): AADR 1,201 samples to TGENO 17.2 s / 2.1 GB to 2.6 s / 1.05 GB, to PED 79 s / 2.1 GB to 18 s / 1.0 GB (5.9 GB written), byte-identical. Done.
 - [x] **F4. f2 extraction:** no copy of the frequency table (index through
   `keep`, `f2_blocks.rs:216-222`); one pass for f2 and FST; write block
   results in place; GEMM formulation (Σp² + Σq² − 2pq plus bias terms) for
@@ -394,26 +394,26 @@ thread count.
   (admixtools2's `maxmem`). Measured: 25 pops 13.4 s / 1.17 GB, 100 pops
   55.7 s / 3.48 GB; ~1,000 pops extrapolates to ~35 GB. PD
   [reviewer-verified]
-  Progress: block sums are matrix products and the kept SNPs are indexed in place (10dd2f5): `--maxmiss 1`, 4 threads, 128 populations 47.7 s to 15.7 s, 497 populations 676 s / 19.8 GB to 158 s / 13.8 GB; no block value differs from admixtools2 (16-256 populations). Then a chromosome at a time (F2Blocks::from_parts; blocks never span chromosomes, the map-or-base-pairs choice made from every SNP and checked against the kept ones at the end), block sums written in place: 497 populations 8.5 GB to 2.2 GB (1.5 GB of it the mapped input), with --maxmiss 1 13.8 GB / 158 s to 8.8 GB / 121 s, the same bytes. Left: past about 1,000 populations the blocks themselves (pairs x blocks) dominate; writing them to disk by pair chunks, as admixtools2's maxmem, would bound that.
-  *Done in baa305e:* the blocks are written to the f2 directory a chromosome at a time (bounded by one chromosome's blocks; 497 populations --maxmiss 1: 8.8 GB to 2.8 GB, same bytes) and `--f2-dir` commands read only their populations' pairs (4 of 497: 77 MB, 0.09 s). TGENO input is still read whole; convert it to packed .geno for the streamed path.
+  Progress: block sums are matrix products and the kept SNPs are indexed in place (b490889): `--maxmiss 1`, 4 threads, 128 populations 47.7 s to 15.7 s, 497 populations 676 s / 19.8 GB to 158 s / 13.8 GB; no block value differs from admixtools2 (16-256 populations). Then a chromosome at a time (F2Blocks::from_parts; blocks never span chromosomes, the map-or-base-pairs choice made from every SNP and checked against the kept ones at the end), block sums written in place: 497 populations 8.5 GB to 2.2 GB (1.5 GB of it the mapped input), with --maxmiss 1 13.8 GB / 158 s to 8.8 GB / 121 s, the same bytes. Left: past about 1,000 populations the blocks themselves (pairs x blocks) dominate; writing them to disk by pair chunks, as admixtools2's maxmem, would bound that.
+  *Done in 3310223:* the blocks are written to the f2 directory a chromosome at a time (bounded by one chromosome's blocks; 497 populations --maxmiss 1: 8.8 GB to 2.8 GB, same bytes) and `--f2-dir` commands read only their populations' pairs (4 of 497: 77 MB, 0.09 s). TGENO input is still read whole; convert it to packed .geno for the streamed path.
 - [x] **F5. PCA eigensolver.** nalgebra `SymmetricEigen` is dense,
   single-threaded, O(n³), rerun every outlier iteration (n = 2000: 9.9 s;
   ~20 min per iteration at 10k). Use a parallel solver (faer) or a partial
   top-K Lanczos/randomized solver plus the trace for Tracy-Widom; bound the
   n×n accumulators per in-flight group (~800 MB each at n = 10k). PD
   [reviewer-verified]
-  Progress: faer's sequential eigensolver (5x nalgebra's at 2,000 samples), 27f0ab6. A partial top-K solver is not needed at the sizes measured. Done: at 2,000 samples the eigensolver takes 2.8 s of 115 s; X X' is accumulated in disjoint tiles of its upper triangle (n^2/2 values in all), not one n x n matrix per thread.
+  Progress: faer's sequential eigensolver (5x nalgebra's at 2,000 samples), 72fe9df. A partial top-K solver is not needed at the sizes measured. Done: at 2,000 samples the eigensolver takes 2.8 s of 115 s; X X' is accumulated in disjoint tiles of its upper triangle (n^2/2 values in all), not one n x n matrix per thread.
 - [x] **F6. Release the GIL** in every long-running `lib.rs` function
   (`extract_f2`, `qpadm`, `qpadm_rotate`, `qpgraph`, `find_graphs`,
   `convertf`, `merge`, `read_*`); 0 `allow_threads` there today. RS
   [reviewer-verified]
-  Done: every long-running binding runs through `compute` (GIL released, popmix's pool installed), d7be64f.
+  Done: every long-running binding runs through `compute` (GIL released, popmix's pool installed), b3835b5.
 - [x] **F7. Thread pool that honours its contract.** The default of 4 applies
   only if `init_thread_pool` runs first; `get_threads()` creates the global
   pool (16 here) and `init_threads(8)` then returns `False`
   (`threading.rs:47`). Own a pool and `install` each entry point. RS
   [reviewer-verified]
-  Done: popmix owns its pool (4 threads until `init_threads(n)`, which works at any time), d7be64f.
+  Done: popmix owns its pool (4 threads until `init_threads(n)`, which works at any time), b3835b5.
 - [x] **F8. Fixed-order reductions everywhere,** with a thread-count
   determinism test for every parallel sum (A9 first).
   Progress: thread-count determinism tests for PCA, KING, f2 blocks, the frequency pass and the genotype f-statistics (all byte-identical in the benchmarks). Done: tests/python/test_thread_determinism.py runs PCA, KING, READ, ADMIXTURE, ROLLOFF, DATES, f2 blocks, convertf to every streamed format and merge at 1, 4 and 7 threads and requires the same bytes.
@@ -425,32 +425,32 @@ thread count.
 - [x] **F10. Zero-copy and fewer copies across the Python boundary:**
   `to_numpy` copies row by row (`lib.rs:188`); `#[pyo3(get)]` on `Vec` fields
   (129) clones on every access. RS
-  Progress: `GenotypeMatrix.to_numpy` is one copy (f14f44e; 1.2M x 473 in 0.13 s). The Vec getters are on small result objects that the Python wrappers read once, so their clones were left. Done.
+  Progress: `GenotypeMatrix.to_numpy` is one copy (b03b6ef; 1.2M x 473 in 0.13 s). The Vec getters are on small result objects that the Python wrappers read once, so their clones were left. Done.
 - [x] **F11. Kernels:** check the genotype and LD kernels auto-vectorize
   (packed popcount, f2 inner loops); use safe SIMD (`pulp`/`wide`) or
   runtime-dispatched variants where it pays; avoid dense Kronecker
   temporaries (`qpadm/fit.rs:68,85`). RS, PD
-  Progress: KING's pair kernel has an AVX2/POPCNT build chosen at run time (2.6x; wheels target baseline x86-64); f2 blocks, PCA and the projections are matrix products; ADMIXTURE skips noise-level steps; .snp/.bim parse in parallel and the genotype f-statistics sum blocks in parallel (0454e55). Done: the KING kernel compiles to AVX2 popcount (vpshufb); ADMIXTURE's loops are specialized on K; qpAdm's Kronecker design matrix is at most about 150 x 30, milliseconds, and was left.
+  Progress: KING's pair kernel has an AVX2/POPCNT build chosen at run time (2.6x; wheels target baseline x86-64); f2 blocks, PCA and the projections are matrix products; ADMIXTURE skips noise-level steps; .snp/.bim parse in parallel and the genotype f-statistics sum blocks in parallel (15e1ea0). Done: the KING kernel compiles to AVX2 popcount (vpshufb); ADMIXTURE's loops are specialized on K; qpAdm's Kronecker design matrix is at most about 150 x 30, milliseconds, and was left.
 - [x] **F12. Benchmarks in-repo** with criterion (already a dev-dependency,
   unused) for the hot kernels, and profiling (flamegraphs) to choose work.
-  Done: `crates/popmix-core/benches/kernels.rs` (criterion): PCA, KING, f2 blocks, ADMIXTURE on synthetic data; CI builds them (5531289).
+  Done: `crates/popmix-core/benches/kernels.rs` (criterion): PCA, KING, f2 blocks, ADMIXTURE on synthetic data; CI builds them (0eb7ec7).
 - [x] **F13. Readers usable across threads:** map in `new()`, read via
   `&self` (`plink.rs:128`, `packedancestrymap.rs:143`), with `// SAFETY:`
   comments on the two `Mmap::map` calls. RS
-  Done: the PLINK and packed readers map once (OnceLock) and read through `&self`, with SAFETY comments (9194e5e).
+  Done: the PLINK and packed readers map once (OnceLock) and read through `&self`, with SAFETY comments (9b4d7f7).
 - [x] **F14. KING kinship speed:** popmix 3.9 s against PLINK 2's 1.2 s (16
   threads) for 220 samples x 1.2M SNPs in the E benchmark; packed popcount
   kernels as plink2 uses (F11). At 3,970 samples 547 s and 7.4 GB against
   PLINK 2's 201 s. Threads, as in PCA (F17): at 2,000 samples 215 s on 1
   thread, 131 s on 4, 158 s on 16, CPU time 216 s to 1,527 s.
-  Progress: tiled pair counts, AVX2/POPCNT kernel chosen at run time, words built per sample (911385b): 1,000 samples 61 s to 36 s (1 thread), 38 s to 18 s (4); pair counting 45 s to 20 s and 24 s to 7.6 s. Rerun (2026-10-26): E benchmark 3.9 s to 2.1 s (PLINK 2 1.2 s); 3,970 samples 547 s to 216 s and 3.8 GB (PLINK 2 201 s); 2,000 samples 105 s on 1 thread, 52 s on 4 (PLINK 2 135 s at its default). Then the E case's fixed costs: rows decoded in parallel and words built for all samples in one pass (read 250 to 190 ms), the SNP list moved rather than copied (open 470 to 160 ms), and the KING command writes its table without pandas (0.3 s of import): 1.5-1.9 s to 0.95 s at 16 threads, PLINK 2 0.78 s, same output. Then .bim and .snp files parsed in parallel pieces (parse_lines; 160-240 ms to well under 100 ms for 1.2M lines, which every command pays): KING 0.78-0.96 s, level with PLINK 2's 0.78 s; extract_f2 of 16 populations 1.01 s to 0.68 s. The pair kernel is AVX2 popcount (vpshufb) already; blocking four pairs per load gained nothing. At 3,970 samples popmix is within 7% of PLINK 2 (216 s against 201 s).
-  *Done in 2b10799:* the table is built in Rust (no numpy import, no Python loop over pairs): E benchmark, 15 interleaved runs, popmix 0.79 s best / 1.07 s median against PLINK 2 0.79 s / 1.03 s. The 16-thread slowdown is this machine's (F17's note).
+  Progress: tiled pair counts, AVX2/POPCNT kernel chosen at run time, words built per sample (ce07def): 1,000 samples 61 s to 36 s (1 thread), 38 s to 18 s (4); pair counting 45 s to 20 s and 24 s to 7.6 s. Rerun (2026-10-26): E benchmark 3.9 s to 2.1 s (PLINK 2 1.2 s); 3,970 samples 547 s to 216 s and 3.8 GB (PLINK 2 201 s); 2,000 samples 105 s on 1 thread, 52 s on 4 (PLINK 2 135 s at its default). Then the E case's fixed costs: rows decoded in parallel and words built for all samples in one pass (read 250 to 190 ms), the SNP list moved rather than copied (open 470 to 160 ms), and the KING command writes its table without pandas (0.3 s of import): 1.5-1.9 s to 0.95 s at 16 threads, PLINK 2 0.78 s, same output. Then .bim and .snp files parsed in parallel pieces (parse_lines; 160-240 ms to well under 100 ms for 1.2M lines, which every command pays): KING 0.78-0.96 s, level with PLINK 2's 0.78 s; extract_f2 of 16 populations 1.01 s to 0.68 s. The pair kernel is AVX2 popcount (vpshufb) already; blocking four pairs per load gained nothing. At 3,970 samples popmix is within 7% of PLINK 2 (216 s against 201 s).
+  *Done in 601a3fd:* the table is built in Rust (no numpy import, no Python loop over pairs): E benchmark, 15 interleaved runs, popmix 0.79 s best / 1.07 s median against PLINK 2 0.79 s / 1.03 s. The 16-thread slowdown is this machine's (F17's note).
 - [x] **F15. CLI startup:** `import popmix` loads pandas eagerly (through
   `popmix.admixture`), about a second on every command; import it lazily.
-  Done: submodules load on first use; `popmix --help` 0.33 s to 0.04 s, 8d5ae2b.
+  Done: submodules load on first use; `popmix --help` 0.33 s to 0.04 s, 9986825.
 - [x] **F16. ADMIXTURE speed:** popmix 19.3 s against ADMIXTURE's 13.9 s in
   the E benchmark.
-  Progress: no passes for settled samples and SNPs, P-step log-likelihood reused (577c8fc): 53.0 s to 21.9 s (1 thread), 22.7 s to 6.3 s (4); ADMIXTURE 13.6 s on one thread. Rerun (2026-10-26): E benchmark 6.8 s on 4 threads (ADMIXTURE 13.9 s), 16.7 s on 1. Then one logarithm per genotype (ln a^h b^(2-h), chosen without a branch), reciprocals for the derivative weights, per-SNP and per-sample products shared, the inner loops specialized on K (2-8): one thread 15.7 s to 10.0 s against ADMIXTURE's 14.2 s, the same log-likelihood, identical at 1, 4 and 16 threads. (One-thread runs vary with the core they land on: 84 ms for a Q-step's sums on a P core, 150 ms on an E core.) Done.
+  Progress: no passes for settled samples and SNPs, P-step log-likelihood reused (4053432): 53.0 s to 21.9 s (1 thread), 22.7 s to 6.3 s (4); ADMIXTURE 13.6 s on one thread. Rerun (2026-10-26): E benchmark 6.8 s on 4 threads (ADMIXTURE 13.9 s), 16.7 s on 1. Then one logarithm per genotype (ln a^h b^(2-h), chosen without a branch), reciprocals for the derivative weights, per-SNP and per-sample products shared, the inner loops specialized on K (2-8): one thread 15.7 s to 10.0 s against ADMIXTURE's 14.2 s, the same log-likelihood, identical at 1, 4 and 16 threads. (One-thread runs vary with the core they land on: 84 ms for a Q-step's sums on a P core, 150 ms on an E core.) Done.
 - [x] **F17. PCA cost grows with the square of the samples:** in the sample
   scaling curve popmix takes about 4x per doubling (5.8 s at 250 samples,
   62.7 s at 1,000, 225 s at 2,000, 1,079 s at 3,970) and smartpca about 2x
@@ -460,13 +460,13 @@ thread count.
   3,029 s, so the extra threads spin or contend instead of working. Profile
   the PCA path (the samples x samples product, its eigensolver, the parallel
   split), and make it scale like smartpca's with samples and threads.
-  Progress: tiled upper-triangle X X', panel products for loadings and projections (27f0ab6): 1,000 samples 100 s to 65 s (1 thread), 53 s to 42 s (4). The GEMM runs at about 30 GFLOP/s per core. On this machine (i7-1360P, 4 P + 8 E cores, 16 logical CPUs, about 1.5 of them busy with other processes) FLOP-bound work stops scaling at 4-8 threads, and at 14-16 threads rayon workers are descheduled while the others spin, so 16 threads is slower than 4 for every kernel: the CPU-time growth in the scaling curves comes from that, not from popmix. Rerun (2026-10-26): 5.9, 14.3, 38.3, 143, 516 s at 250 to 3,970 samples (smartpca 63, 94, 174, 406, 1,385 s); at 2,000 samples 213 s on 1 thread, 119 s on 4, 136 s on 16. Faster than smartpca at every size, but its lead shrinks with samples (10.7x at 250, 2.7x at 3,970): the n^2 product still dominates. Measured (2026-10-27, 2,000 samples, 4 threads): X X' 97-108 s of 115 s (decoding 3 s, eigensolver 2.8 s), 49 GFLOP/s. That is this laptop's sustained ceiling: the same tiles run 85 GFLOP/s on 4 P cores for the first seconds and settle at 45 when its power limit sets in (OpenBLAS: 42 GFLOP/s on one P core, 18 on an E core). faer's GEMM in place of matrixmultiply gave nothing sustained. Both tools cost n^2 m; smartpca's lead-shrinking curve is its fixed costs dominating at few samples. Done: what is left is hardware, or a different method (randomized top-K), which would no longer give smartpca's full spectrum.
+  Progress: tiled upper-triangle X X', panel products for loadings and projections (72fe9df): 1,000 samples 100 s to 65 s (1 thread), 53 s to 42 s (4). The GEMM runs at about 30 GFLOP/s per core. On this machine (i7-1360P, 4 P + 8 E cores, 16 logical CPUs, about 1.5 of them busy with other processes) FLOP-bound work stops scaling at 4-8 threads, and at 14-16 threads rayon workers are descheduled while the others spin, so 16 threads is slower than 4 for every kernel: the CPU-time growth in the scaling curves comes from that, not from popmix. Rerun (2026-10-26): 5.9, 14.3, 38.3, 143, 516 s at 250 to 3,970 samples (smartpca 63, 94, 174, 406, 1,385 s); at 2,000 samples 213 s on 1 thread, 119 s on 4, 136 s on 16. Faster than smartpca at every size, but its lead shrinks with samples (10.7x at 250, 2.7x at 3,970): the n^2 product still dominates. Measured (2026-10-27, 2,000 samples, 4 threads): X X' 97-108 s of 115 s (decoding 3 s, eigensolver 2.8 s), 49 GFLOP/s. That is this laptop's sustained ceiling: the same tiles run 85 GFLOP/s on 4 P cores for the first seconds and settle at 45 when its power limit sets in (OpenBLAS: 42 GFLOP/s on one P core, 18 on an E core). faer's GEMM in place of matrixmultiply gave nothing sustained. Both tools cost n^2 m; smartpca's lead-shrinking curve is its fixed costs dominating at few samples. Done: what is left is hardware, or a different method (randomized top-K), which would no longer give smartpca's full spectrum.
 - [x] **F18. `extract_f2` runs on one core:** 128 populations take 16 s at
   every thread count from 1 to 16, CPU time equal to wall time. Parallelize
   the per-SNP frequencies and the per-block pair sums (populations x
   populations x blocks), which dominate past 64 populations: 51.6 s and
   6.9 GB at 497.
-  Done: frequencies of every SNP in parallel from a mapped file, integer counts: 128 populations 16.4 s to 7.4 s (1 thread) and 3.9 s (4), byte-identical, ff63790.
+  Done: frequencies of every SNP in parallel from a mapped file, integer counts: 128 populations 16.4 s to 7.4 s (1 thread) and 3.9 s (4), byte-identical, 7a42e62.
 
 ## G. Scientific guardrails and honest reporting (P1)
 
@@ -474,7 +474,7 @@ thread count.
   "Good model fit" from p alone (`cli/__init__.py:974-975`); report the
   number of models tested in rotations and model sets (multiple testing,
   Harney et al. 2021). PR, PG
-  *Done in 4226c29:* `QpAdmResult.assess(alpha)` (status not tested /
+  *Done in 5688ad9:* `QpAdmResult.assess(alpha)` (status not tested /
   rejected / infeasible / not rejected, notes for weights within 2 SE of 0
   and simpler popdrop models that also fit); the CLI prints it, takes
   `--alpha`, JSON `assessment`; rotations and model sets warn with the
@@ -482,14 +482,14 @@ thread count.
 - [x] **G2. qpWave wording:** rank is a lower bound limited by the right
   set; not rejecting rank 0 is not "Populations form a clade"
   (`qpwave.rs:103-108` hard-codes 0.05; `cli/__init__.py:1038-1040`). PR
-  *Done in 43da0b9:* `alpha` option (Rust, Python, `--alpha`), in the result
+  *Done in 50837c0:* `alpha` option (Rust, Python, `--alpha`), in the result
   and JSON; `is_clade` removed; the CLI calls the rank a lower bound and
   says rank 0 not rejected is not a clade.
 - [x] **G3. DATES/ALDER dates:** "years BP" is generations × 29 before the
   sample lived (`dates/dating.rs:254`, `cli/__init__.py:1254`): take the
   sample age, make generation time an option with uncertainty, and stop
   presenting R² as evidence of a single pulse. PR, AI
-  *Done in 0e72ab3:* `sample_age(_se)` and `generation_time_se` (Rust,
+  *Done in 1520fc9:* `sample_age(_se)` and `generation_time_se` (Rust,
   Python, CLI) enter the years and their SE; the CLI says "before the
   admixed samples lived" without a sample age, and that R² is not evidence
   of a single pulse.
@@ -498,22 +498,22 @@ thread count.
   χ² treats the jackknife covariance as known, inflated when (nl−1)(nr−1)
   nears the block count (document; consider a Hotelling-type correction).
   PR
-  *Done in 4d7114c:* warnings below 20 f2 blocks, for qpAdm/qpWave
+  *Done in a87a925:* warnings below 20 f2 blocks, for qpAdm/qpWave
   chi-squared inflated past 10% by (g − 1)/(g − p − 2) (Hotelling; or
   g <= p + 2), and for DATES/ROLLOFF jackknives over fewer than 10
   chromosomes; documented, no correction applied.
 - [x] **G5. Warn when there is no genetic map** (2 Mb blocks,
   `fstats/blocks.rs:63`, shorter than 5 cM; SEs slightly small). PR
-  *Done in afdd936:* `Warning::NoGeneticMap` from extract_f2, genotype-path
+  *Done in c3a96c1:* `Warning::NoGeneticMap` from extract_f2, genotype-path
   statistics and f2_from_frequencies.
 - [x] **G6. Projected ancient samples:** default to lsqproject when
   projected samples have much missing data, or warn; implement shrinkage
   correction (PLAN.md A2 listed it; `pca/smartpca.rs:145`). PR
-  *Done in 6e05c65:* warning (not a default switch) for dot-product
+  *Done in 32f034d:* warning (not a default switch) for dot-product
   projection with more than 10% missing; `shrink` (`--shrink`, opt-in)
   divides projected coordinates by a derived per-component factor on
   significant components, checked by the split-population oracle.
-  *Revised in bd493f4:* `--shrink` removed (on AADR it missed PC5-PC6:
+  *Revised in 8afdb73:* `--shrink` removed (on AADR it missed PC5-PC6:
   0.997 estimated, 0.62 and 0.28 measured); `holdout` (`--holdout`)
   projects every second reference sample, measures each component's
   shrinkage and warns below 0.9 (AADR golden; DEVIATIONS.md EIGENSOFT,
@@ -521,42 +521,42 @@ thread count.
 - [x] **G7. Single pseudohaploid target in f3:** the CLI `f3` (f2 path) gives
   f3 = 0.19, z = 122, while `qp3pop -i` gives NaN with n = 0 (both as
   admixtools2); make them agree or warn. PG
-  *Done in 331d064:* warn (`Warning::OneAllele`) from f2 with such a
+  *Done in 4d2f430:* warn (`Warning::OneAllele`) from f2 with such a
   population and f3 with it as target, on popmix-extracted f2; values kept
   as admixtools2's (DEVIATIONS "Matched, not corrected").
 - [x] **G8. z = NaN when SE = 0,** not 0 (`f3_f4.rs:92-96`, f2 self-pairs).
   PD
-  *Done in bbc1e33:* f3/f4, genotype-path qpdstat/qp3pop, f4ratio and
+  *Done in 7d8639a:* f3/f4, genotype-path qpdstat/qp3pop, f4ratio and
   `compare_fits` give z and p NaN when the SE is 0; f4 with pop1 = pop2
   or pop3 = pop4 is exactly 0 (admixtools2: rounding noise and a z from
   it; ADMIXTOOLS2-0008).
 - [x] **G9. qpGraph and find_graphs:** report overfitting and
   identifiability (penalized score with an admixture-count penalty,
   out-of-sample score by default; `compare_fits` exists). PR
-  *Done in d10fc32:* n_params, dof and AIC-style penalized score on the
+  *Done in a83e92a:* n_params, dof and AIC-style penalized score on the
   result; `qpgraph_out_of_sample` (alternate blocks) reported by default
   on the qpgraph and find-graphs CLIs; warning for unidentifiable weights.
 - [x] **G10. DATES `min_source_count` of 1:** warn when sources have very
   few called samples. PR
-  *Done in 20f146e:* `source_alleles` (mean observed alleles per SNP used)
+  *Done in 0d9a643:* `source_alleles` (mean observed alleles per SNP used)
   in the result and JSON; `Warning::FewSourceAlleles` below 10.
 - [x] **G11. Kinship caveats:** KING −∞ for pseudohaploid samples, fixed READ
   thresholds; document coverage-dependent bias and contamination. PR
-  *Done in 965bfd3:* warnings for KING samples without heterozygotes and
+  *Done in a0ac832:* warnings for KING samples without heterozygotes and
   READ norms from fewer than 10 pairs; coverage, contamination and
   background relatedness documented.
 - [x] **G12. Jackknife docstring:** the est/tot order in
   `fstats/jackknife.rs:186` is valid only for additive statistics (as
   admixtools2 `jack_pairarr_stats`); say so. PR [reviewer-verified algebra]
-  *Done in c2d8285:* `jackknife_from_loo` and `jackknife_cov_from_loo` say
+  *Done in ae1b027:* `jackknife_from_loo` and `jackknife_cov_from_loo` say
   their rebuilt total is the full-data value only for additive statistics
   (for D it is admixtools2's mean of leave-one-out ratios); a test pins it.
 - [x] **G13. Warn on the combinations users get wrong without noticing:**
   generalize the above into a warnings channel (Rust → Python → CLI), today
   almost absent.
-  *Done in 5baf897 (the channel; the warnings themselves are G4-G11):*
+  *Done in 2cbb60b (the channel; the warnings themselves are G4-G11):*
   `popmix_core::Warning` and a `warn: &mut dyn FnMut(Warning)` sink in Rust
-  (since e309932); in Python each is a `popmix.PopmixWarning` (a
+  (since d3bd124); in Python each is a `popmix.PopmixWarning` (a
   UserWarning, filterable by class); the CLI prints each as one
   `Warning: ...` line on stderr. The CLI's own population-check notice
   goes the same way.
@@ -567,7 +567,7 @@ thread count.
   score 0.67713, against the minimum 0.67706 at 0.45087). Polish the best
   start by default (a bracketing line search on the stalled direction),
   keep the stall under compat.
-  *Done in 588670a:* golden-section polish of each best weight; compat
+  *Done in df0564a:* golden-section polish of each best weight; compat
   `qpgraph_stall_at_kink` (ADMIXTOOLS2-0009); ancient_5pop admix1 reaches
   0.677059.
 
@@ -575,20 +575,20 @@ thread count.
 
 - [x] **H1. SNP filters** for extract-f2 and qpadm: transversions only
   (essential for non-UDG aDNA), a keep/exclude SNP list, minimum MAF. PG
-  *Done in 76197c5:* admixtools2's transitions/transversions,
+  *Done in 61d8295:* admixtools2's transitions/transversions,
   minmaf/maxmaf and keepsnps (overriding maxmiss, MAF, class and
   auto_only, as admixtools2), plus excludesnps; on extract-f2 and every
   --input f2 command. AADR golden on six filter cases.
 - [x] **H2. Sample selection on the CLI:** include/exclude individuals and
   relabel them (`inds`/`pops` exist only in Python); a population subset for
   `convertf`. PG
-  *Done in 8ccd327:* `--keep-inds`, `--exclude-inds`, `--relabel`,
+  *Done in b072d11:* `--keep-inds`, `--exclude-inds`, `--relabel`,
   `--relabel-pops` on extract-f2, every --input f2 command and convertf
   (with `--populations`).
 - [x] **H3. Provenance in outputs:** f2 directory `metadata.json` and result
   files record all parameters (maxmiss, block size, auto_only, ploidy per
   sample, SNP count) and the popmix version. PG
-  *Done in b166a68:* `F2Blocks.provenance` (version, source, every
+  *Done in 195383d:* `F2Blocks.provenance` (version, source, every
   extraction parameter, SNPs read and used, each sample's ploidy) in
   metadata.json, kept through save, read, pickle and subset; every command
   writing files leaves `OUTPUT.provenance.json` (argv, every parameter,
@@ -597,18 +597,18 @@ thread count.
   tests, popdrop/nested models, SNP and block counts, rotation output in
   TSV; p-values and SEs in full precision or scientific notation (not
   `0.0000`, not `.6f`). PG, PR
-  *Done in 85d66a2:* weights with SE and z, counts, rankdrop
+  *Done in ccfc226:* weights with SE and z, counts, rankdrop
   (admixtools2-checked) and popdrop in text/TSV/JSON; `-o PREFIX` writes
   every table; `qpadm-rotate` TSV one row per model; 3-significant-digit
   p in text, 12 digits in TSV.
 - [x] **H5. Strand-ambiguous SNPs kept on request** when both files share a
   strand (two AADR releases). PG
-  *Done in e34ebea:* `merge --no-strandcheck` (`strandcheck=False`),
+  *Done in 899f763:* `merge --no-strandcheck` (`strandcheck=False`),
   checked against mergeit `strandcheck: NO` (which also stops
   complementing).
 - [x] **H6. qpadm `--compat`** on the CLI, as DEVIATIONS.md step 2 promises.
   AI
-  *Done in 6caf8ca:* `popmix qpadm` prints the popdrop table (text,
+  *Done in 032ab5f:* `popmix qpadm` prints the popdrop table (text,
   JSON) and takes `--compat admixtools2-2.0.10`; `qpgraph --dot` takes it
   for the DOT text. `test_every_compat_switch_is_on_the_cli` holds every
   public function with `compat` to its command.
@@ -616,23 +616,23 @@ thread count.
   rate and power of a qpAdm or f4 design on msprime simulations. PR
   Decided: popmix reads simulated genotypes the user makes with msprime
   (GPL-3, never imported); the README's caveats section says so.
-  *Done in fe597e5:* `calibrate-qpadm`, `calibrate-f4`
+  *Done in 0ebde4f:* `calibrate-qpadm`, `calibrate-f4`
   (`pm.calibrate_qpadm`/`calibrate_f4`): rejection rate with a Wilson
   interval over replicates; README Caveats section.
 - [x] **H8. Admixture dating model checks:** single pulse vs extended
   admixture (residual test or two-exponential fit). PR
-  *Done in 6beeb8f:* two-exponential fit with chromosome-jackknife SEs
+  *Done in 07111b8:* two-exponential fit with chromosome-jackknife SEs
   in DATES and ROLLOFF (`pulse_check`); two pulses only when both
   amplitudes and the dates' difference clear 2 SE.
 - [x] **H9. Ascertainment awareness:** record the SNP panel in f2 metadata;
   warn when f2 directories from different panels are combined. PR
-  *Done in d12ec0e:* f2 provenance `snp_panel` (SNPs read, a
+  *Done in 8db79b0:* f2 provenance `snp_panel` (SNPs read, a
   fingerprint of their positions). No popmix operation combines f2
   directories; `merge` does combine panels, and warns when the datasets
   share under 90% of the smaller one's SNPs (`Warning::PanelsDiffer`).
 - [x] **H10. Coverage-aware ancient-sample handling** across PCA, kinship and
   ploidy (G6, A6). PR
-  *Done in 5febe22:* `popmix samples` (calls, heterozygosity, ploidy
+  *Done in 32a55b7:* `popmix samples` (calls, heterozygosity, ploidy
   by both rules); PCA warns on low-coverage axis samples, KING on pairs
   sharing < 10,000 SNPs (projection missing-data warning and holdout: G6).
 
@@ -640,7 +640,7 @@ thread count.
   `qpadm(prefix)`, which computes each f4 from the genotypes on the SNPs its
   populations share): an option beside today's f2-block path, which matches
   `qpadm(f2_from_geno(...))`. Found by the E benchmark (DEVIATIONS.md).
-  *Done in b444669:* `pm.qpadm(prefix)`/`pm.qpwave(prefix)` and
+  *Done in 3486707:* `pm.qpadm(prefix)`/`pm.qpwave(prefix)` and
   `--f4-snps model|each`; matches admixtools2 qpadm(prefix) with and
   without allsnps on three AADR models (weights, SEs, rankdrop, popdrop).
 
@@ -652,7 +652,7 @@ thread count.
   `Validation(String)` (31 uses) and `Numerical(String)` (40); remove the ten
   never-constructed variants; NPY format errors as `InvalidFileFormat`. RS
   [reviewer-verified]
-  *Done in 7a6d65e:* `#[non_exhaustive]`; `PathBuf` paths; `Io { path,
+  *Done in 371b41f:* `#[non_exhaustive]`; `PathBuf` paths; `Io { path,
   source }` with the io error as `#[source]` and no `From<io::Error>`, so a
   bare `?` cannot drop the path (`IoResultExt::with_path`); `Validation`
   and `Numerical` replaced by `TooFew`, `IndexOutOfRange`,
@@ -666,7 +666,7 @@ thread count.
   `KeyError`/`ValueError` for populations and validation, popmix exception
   subclasses; `From<PopmixError> for PyErr` so `.map_err(to_py_err)` becomes
   `?` (everything is `RuntimeError` today, `lib.rs:36`). RS, PD
-  *Done in 509a02a:* `popmix.errors`: `PopmixError` and `InputError`,
+  *Done in ceceb9b:* `popmix.errors`: `PopmixError` and `InputError`,
   `PopulationNotFoundError`, `MissingFileError`, `FileError`,
   `ComputationError`, `InternalError`, each also the built-in it was
   (`ValueError`, ...), so no `except` breaks; not `KeyError`, whose
@@ -680,7 +680,7 @@ thread count.
   FromStr for GenoFormat`; `rcompat` and the second graph fitter
   `pub(crate)` or documented; distinct names for dates and qpgraph
   `FitOptions`; decide whether ndarray/nalgebra types are public. RS
-  *Done in ff23ef1, 5595587 and af93a9e:* `F2Blocks`, `FstBlocks` and
+  *Done in a0b8ca6, 7fbc3eb and adc871b:* `F2Blocks`, `FstBlocks` and
   `AlleleFrequencies` have private fields, accessors and checked
   constructors (`F2Blocks::from_arrays`, `FstBlocks::new`,
   `AlleleFrequencies::new`); the 42 option, compat and result types are
@@ -696,7 +696,7 @@ thread count.
   trait; `lib.rs` (3,153 lines) becomes thin wrappers, split by domain;
   delegate `best_clade`/`worst_pair` (`lib.rs:2079-2083,2345-2349`) to core.
   RS, AI
-  *Done in e389bb0 and e309932:* the bindings' `lib.rs` split by domain
+  *Done in 8fa3a19 and d3bd124:* the bindings' `lib.rs` split by domain
   (3,128 lines to 200; seven modules, each under 800). The pipeline is
   `popmix_io::extract::extract_f2(prefix, &ExtractOptions, warn)`, with
   `popmix_io::dataset` (`open_mapped`, `read_genotypes`, `PloidyRule`,
@@ -707,7 +707,7 @@ thread count.
   requested (TGENO and PED gave other `populations` than packed input);
   both follow the request now. `QpWavePairsResult` methods call core's.
 - [x] **I5. One linear-algebra library** in public types and hot paths. RS
-  *Done in e6d564d:* decided and recorded in popmix-core's crate docs:
+  *Done in 2b2aa22:* decided and recorded in popmix-core's crate docs:
   ndarray is the only array type in public signatures (a test keeps it
   so); nalgebra does the small dense solves inside qpAdm, qpGraph and
   ADMIXTURE, faer only PCA's eigendecomposition, measured four times
@@ -715,7 +715,7 @@ thread count.
   growing as n^3. No hot loop converts between libraries.
 - [x] **I6. Don't promise a stable Rust API at 1.0** until I1-I4 are done
   (Python package 1.0 is separate). RS
-  *Done in 2623f61:* README "API stability": semantic versioning
+  *Done in cfbe52c:* README "API stability": semantic versioning
   for the Python package and the CLI from 1.0; the Rust crates stay
   publishable (L1) but promise no stable API, as their crate docs say.
   Open question for the release: crates at 1.0.0 read as stable to Cargo
@@ -728,18 +728,18 @@ thread count.
   `qpgraph_fit.rs` 922, `merge.rs` 848, `qpadm/fit.rs` 845. First move inline
   `mod tests` blocks into sibling `tests.rs` files, then split what is
   still long.
-  *Done (2026-10-27):* test modules moved to `tests.rs` (d68dc3d's rule,
-  7a6d65e, 97f0764); the bindings' `lib.rs` by domain (e389bb0); L-BFGS-B
-  into driver, memory, Cauchy point, subspace and line search (910b747);
-  ADMIXTURE into fit, Newton steps and quadratic programs (b9b8d6e); the
-  CLI by domain (c0484a7); `benchmarks/cases.py` into a package by area
-  (8b58f1a). `test_process_rules.py` keeps every source file under 800.
+  *Done (2026-10-27):* test modules moved to `tests.rs` (752dd12's rule,
+  371b41f, c6a515e); the bindings' `lib.rs` by domain (8fa3a19); L-BFGS-B
+  into driver, memory, Cauchy point, subspace and line search (ad34b0a);
+  ADMIXTURE into fit, Newton steps and quadratic programs (6fc6992); the
+  CLI by domain (b6f61f9); `benchmarks/cases.py` into a package by area
+  (7224101). `test_process_rules.py` keeps every source file under 800.
 
 ## J. Python API consistency (P2)
 
 - [x] **J1. One input convention:** `dates()` takes a matrix while `alder`,
   `smartpca`, `king` take a prefix; `qpadm` `sources` vs `qpwave` `left`. PD
-  *Done in 2438245:* every option of every public function is
+  *Done in 1342a95:* every option of every public function is
   keyword-only, with its real default in the signature (`fudge=1e-4`, not
   `None`), so 1.x can add options without breaking calls; only the
   populations of a statistic may be given in order, as in admixtools2.
@@ -755,7 +755,7 @@ thread count.
   Also: `pm.qpwave_pairs` is the Python, admixtools2-shaped table; the
   Rust `_core.qpwave_pairs` and the exported `QpWavePairsResult` are
   returned by no public function. Keep one.
-  *Done in dcd788e:* statistics carry admixtools2's names everywhere in
+  *Done in 12afacb:* statistics carry admixtools2's names everywhere in
   Python and in the CLI's JSON and TSV: `est, se, z, p, chisq, dof`
   (`weight_se`, `feasible`; qpWave's `left`, `right`; DATES's `admixed`,
   `sources`). Tables are DataFrames; one statistic is a dict with the keys
@@ -768,7 +768,7 @@ thread count.
   Tested in `test_api_conventions.py`.
 - [x] **J3. Type hints and NumPy-format docstrings** on the raw PyO3
   functions (CLAUDE.md rule). PD
-  *Done in 02c6f2e:* every public function, class and method has a NumPy
+  *Done in ff9ba62:* every public function, class and method has a NumPy
   docstring (Parameters, Returns), the Rust bindings' Google-style
   `Args:` included; `popmix/_core.pyi` types the compiled module and
   `py.typed` marks the package typed. `test_docs.py` checks both, the
@@ -781,7 +781,7 @@ thread count.
   `PopulationNotFoundError`.
 - [x] **J4. pyclass `module="popmix._core"`, names, `frozen` where possible,
   pickling** (reprs show `builtins.PyQpAdmRotateResult`). RS, AI
-  *Done in 631ddda:* analysis results are frozen dataclasses in
+  *Done in 79b90bd:* analysis results are frozen dataclasses in
   `popmix.results` (QpWaveResult, QpAdmResult with PopDropRow,
   F4RatioResult, QpGraphResult with its edges, f3 and starts, ScoredGraph,
   DatesResult with LdBin and DecayFit): they compare by value, pickle, and
@@ -796,63 +796,63 @@ thread count.
   four result classes, used by no public function, are gone (the
   public ones are written in Python).
 - [x] **J5. `f4` help text** says "D-statistic / ABBA-BABA" but prints f4. PG
-  *Done in 5ef6a52:* the help, the command list and the README say
+  *Done in 861d466:* the help, the command list and the README say
   f4(pop1, pop2; pop3, pop4) and point to `qpdstat --d-mode` for D
   (`test_cli_help.py`).
 
 ## K. Tests, CI and process (P1)
 
-- [x] **K1. CI test workflow:** *Done in 5f380db (lints once; Rust, Python and shipped-data goldens on Linux x86_64/aarch64, macOS arm64/Intel and Windows; POPMIX_REQUIRE_GOLDEN=1 fails a shipped golden that would skip. Windows found text in cp1252, TSV rows doubled, a noisy closed pipe, and POSIX-only tests: all fixed).* `cargo test`, `pytest tests/python`, and the
+- [x] **K1. CI test workflow:** *Done in 2d666fc (lints once; Rust, Python and shipped-data goldens on Linux x86_64/aarch64, macOS arm64/Intel and Windows; POPMIX_REQUIRE_GOLDEN=1 fails a shipped golden that would skip. Windows found text in cp1252, TSV rows doubled, a noisy closed pipe, and POSIX-only tests: all fixed).* `cargo test`, `pytest tests/python`, and the
   golden tests that ship their data (family_chr20_22, rlang, family_4pop) on
   Linux, macOS and Windows, x86_64 and aarch64; a skipped golden fails CI
   (`POPMIX_REQUIRE_GOLDEN=1`). AI, PD
   Decided: Linux for 1.0; macOS and Windows once the repository is public.
-- [x] **K2. Portable AADR goldens:** *Done in 3d15c9d (the subset is Zenodo record doi:10.5281/zenodo.23750150, CC0, fetched and checked by SHA-256 and per-file MD5; the `aadr-goldens` workflow runs the goldens from it every week, 41b8c6d).* a Zenodo-hosted AADR subset with
+- [x] **K2. Portable AADR goldens:** *Done in 42a31d1 (the subset is Zenodo record doi:10.5281/zenodo.23750150, CC0, fetched and checked by SHA-256 and per-file MD5; the `aadr-goldens` workflow runs the goldens from it every week, fc9541a).* a Zenodo-hosted AADR subset with
   checksums; nightly or self-hosted run of the AADR goldens; record
   `sessionInfo()` and tool versions in every reference. PD
-- [x] **K3. Cross-format reference tests:** *Done in 538589b (every convertf format pair; the f2-per-format, VCF and mergeit goldens were in place; found PED written and read inverted, fixed before it, and ANCESTRYMAP not read by prefix).* the same individuals through VCF,
+- [x] **K3. Cross-format reference tests:** *Done in 9dcf2a0 (every convertf format pair; the f2-per-format, VCF and mergeit goldens were in place; found PED written and read inverted, fixed before it, and ANCESTRYMAP not read by prefix).* the same individuals through VCF,
   PLINK, PED, text and packed EIGENSTRAT give identical f2, including a
   pseudohaploid population; VCF → EIGENSTRAT/PLINK round-trips checked
   against plink2 and EIGENSOFT convertf; merge checked against mergeit and
   `plink --bmerge`. PG (Merge against mergeit done with A10: plink 1.9
   --bmerge stops at the first SNP needing a strand flip, so it serves only
   as a list of SNPs to `--flip`.)
-- [x] **K4. Repeated-population and degenerate-model goldens:** *Done in 0aa7160 (the f3/f4 goldens were in e3d4f45; now degenerate qpadm/qpwave models against admixtools2 and the identities as properties; found that a population given as a string was split into characters, fixed in the commit before).*
+- [x] **K4. Repeated-population and degenerate-model goldens:** *Done in 4d75973 (the f3/f4 goldens were in 5e053b7; now degenerate qpadm/qpwave models against admixtools2 and the identities as properties; found that a population given as a string was split into characters, fixed in the commit before).*
   f4(A,B;A,C) = f3(A;B,C), f3(A;A,B) = 0 as properties; dof 0; overlapping
   left/right; against admixtools2. PD, PR
-- [x] **K5. Replace mock-based and can't-fail tests:** *Done in d536e51 (the named files and mocks were already gone; the qpadm weights, f4ratio options, relabelling, plot, round-trip and DATES smoke tests now check exact values).* `MockF2Result`,
+- [x] **K5. Replace mock-based and can't-fail tests:** *Done in b4dbd7e (the named files and mocks were already gone; the qpadm weights, f4ratio options, relabelling, plot, round-trip and DATES smoke tests now check exact values).* `MockF2Result`,
   `MockQpAdmResult` (`test_statistical_rigor.py:13-35`), single-character
   and `or`-chained assertions (`test_rich_output.py:276-279,422`,
   `test_cli.py:61`), the mismatched docstring at `test_statistical_rigor.py:101`,
   the tag-presence checks in `test_html_reports.py`, the weights-sum-to-1
   qpadm test (`qpadm_impl.rs:227-269`). Most go with D1. AI, PD
-- [x] **K6. Mutation testing:** *Done in c0ff97f (with cf1dd84 and 1536573; TESTING.md "Mutation Testing": of 1751 cargo-mutants mutants 192 escaped every test, now 118 tested, 50 removed as unneeded code, 24 unable to change a result; mutmut's 24 survivors of 136 each tested).* (`cargo-mutants`, `mutmut`) on core statistics
+- [x] **K6. Mutation testing:** *Done in 2b16e3e (with 929772c and e121776; TESTING.md "Mutation Testing": of 1751 cargo-mutants mutants 192 escaped every test, now 118 tested, 50 removed as unneeded code, 24 unable to change a result; mutmut's 24 survivors of 136 each tested).* (`cargo-mutants`, `mutmut`) on core statistics
   and Python helpers, to find tests that cannot fail. AI
-- [x] **K7. Process rules in CLAUDE.md:** *Done in d68dc3d (`tests/python/test_process_rules.py` checks the mock, `or`-assertion and file-size rules).* a feature is done only when it is
+- [x] **K7. Process rules in CLAUDE.md:** *Done in 752dd12 (`tests/python/test_process_rules.py` checks the mock, `or`-assertion and file-size rules).* a feature is done only when it is
   reachable from the CLI or `popmix.__all__` and an end-to-end test runs it
   on a real result object; no mock result classes when the real type can be
   built; no `or`-chained assertions. AI
-- [x] **K8. Tests that pin the release workflow by running it:** *Done in 5ec2b19 (release.yml; the v1.0.0rc1 tag run 40854778756 built the Linux x86_64/aarch64, macOS universal2 and Windows wheels and the sdist, published them to TestPyPI by trusted publishing, and installed and ran them back on all four platforms).* a test tag
+- [x] **K8. Tests that pin the release workflow by running it:** *Done in f154a8f (release.yml; the v1.0.0rc1 tag run 40854778756 built the Linux x86_64/aarch64, macOS universal2 and Windows wheels and the sdist, published them to TestPyPI by trusted publishing, and installed and ran them back on all four platforms).* a test tag
   run of `release.yml` on every platform before 1.0.0. AI
 
 ## L. Packaging and release (last)
 
 - [x] **L1. popmix-io/core publishable:** `version` on the path dependency,
   `publish = false` on popmix-python, `rust-version` on every crate. RS
-  *Done in 5bcaf10:* path dependencies pinned `=1.0.0`, `rust-version` 1.99
+  *Done in f9ba5a7:* path dependencies pinned `=1.0.0`, `rust-version` 1.99
   (the pinned toolchain), popmix-python unpublished; `cargo package` of
   both libraries builds. Found doing it: the crate packages lacked LICENSE
   and NOTICE (now symlinked in, packaged as text), and `Cargo.lock` was
   ignored, so wheels were built from freshly resolved versions (now
   tracked, and in the sdist). `tests/python/test_crate_manifests.py`.
 - [x] **L2. Unused dependencies:** `ordered-float`; `proptest` and
-  `criterion` unless F12/B6 use them. RS *Done in 16dae78:* removed
+  `criterion` unless F12/B6 use them. RS *Done in 466a994:* removed
   `ordered-float` and `proptest` (core), `thiserror` and `approx` (io, found
   by the new test); `criterion` stays for the F12 benches.
   `tests/python/test_dependencies.py` fails on a declared dependency a
   crate does not use.
 - [x] **L3. PyO3 upgrade** (0.22 `*_bound` API deprecated from 0.23); abi3
-  if rust-numpy allows. RS *Done in f27da1b:* pyo3 0.29.3 and numpy 0.29.0
+  if rust-numpy allows. RS *Done in 3c16590:* pyo3 0.29.3 and numpy 0.29.0
   (0.30 was under two weeks old; a small step before release); one abi3
   wheel per platform for CPython 3.9 on, checked in release.yml on 3.9 and
   3.14 (`.github/scripts/check-wheel.sh`); `gil_used = true` until popmix is
@@ -866,11 +866,11 @@ thread count.
   (they pin `popmix=0.1.0`, `biocontainers/popmix:0.1.0--py39h2e5f10c_0`);
   add a merge/convertf test from VCF; test data to nf-core/test-datasets;
   modules PR. PG
-- [x] **L7. README rewritten in the user's voice:** *Done in 90ccc69 (README about 200 lines; the walkthrough in docs/guide.md, its examples still run).* professional, concise,
+- [x] **L7. README rewritten in the user's voice:** *Done in 513dbe2 (README about 200 lines; the walkthrough in docs/guide.md, its examples still run).* professional, concise,
   brief (the alaina-voice skill). It keeps what the README tests run (the
   examples, the Citation section) and moves reference detail to the docs.
   Before the release candidate.
-- [x] **L8. Agent skill under `skills/popmix/`, kept up to date:** *Done in a8710b3 (skills/popmix links the package skill; python-api.md checked against popmix.__all__ and every result field; the skill-creator eval loop not run).* made with
+- [x] **L8. Agent skill under `skills/popmix/`, kept up to date:** *Done in df4e427 (skills/popmix links the package skill; python-api.md checked against popmix.__all__ and every result field; the skill-creator eval loop not run).* made with
   the skill-creator skill from the CLI and the API as they are; the one
   source for `popmix install-skill` (now `python/popmix/skill/`), with a
   test that fails when a command, option or result field changes and the
@@ -883,15 +883,15 @@ thread count.
 - [x] **M1. Duplicated logic:** three confidence-interval implementations
   (`formatters.py:34`, `rich_output.py:27`, `statistics.py:26`; go with D1).
   AI
-  *Done in 53c02fc (D1):* the three modules went with the unused reporting
+  *Done in 300bdc3 (D1):* the three modules went with the unused reporting
   layer; the one confidence interval left is READ's (x +- 1.96 SE, as
   READv2), in `kinship/read.rs`. Other copies found since were removed
   where found: the bindings' `best_clade`/`clades` (I4), their population
-  reorder for SFS (I3) and their three VCF lookups (16858a9).
+  reorder for SFS (I3) and their three VCF lookups (0f023a3).
 - [x] **M2. Idiom:** `f64::midpoint` (9 places), `let … else` instead of
   `unwrap` after `is_none` (`ped.rs:184`, `graph.rs:240`), worthwhile
   `clippy::pedantic` lints (1,782 warnings, mostly noise). RS
-  *Done in a44f566:* 21 of clippy's pedantic lints are on for the
+  *Done in e26d096:* 21 of clippy's pedantic lints are on for the
   workspace (`[workspace.lints.clippy]`: midpoint, let-else, file
   extensions compared case-blind, `Option<&T>`, needless `Result`,
   unused `self`, hashers, inlined format arguments, `From` for lossless
@@ -916,21 +916,21 @@ thread count.
   `write_table` lacks a trailing newline; README claims `--format json` for
   `kinship` and `sfs` and "6 formats" (TGENO is a seventh), as does the
   convertf docstring.
-  *Done in 6b02868:* each as listed, checked by `test_cli_consistency.py`:
+  *Done in b7c37aa:* each as listed, checked by `test_cli_consistency.py`:
   the sfs summary goes to stderr; sfs takes `--pseudohaploid`; sfs and
   kinship take `--format tsv|json`; qpadm prints weight SEs in text and
   tsv; qpadm and qpwave take `--fudge`; dates takes `--generation-time`
   and `--no-jackknife` (its JSON says `admixed`, `sources`); rolloff
   takes `--lval`/`--hval`; extract-f2 leaves out `Ignore`; JSON ends
   with a newline; the docs list seven formats, TGENO with its own README
-  section. `info`'s order was already fixed (16858a9). The README's
+  section. `info`'s order was already fixed (0f023a3). The README's
   qpadm example output turned out invented (M5).
 - [x] **M5. README example outputs are real runs.** The qpadm example's
   output was made up, with 3 dof from 3 left and 3 right populations
-  (replaced in 6b02868 by a run on AADR v66.p1). Rerun every other
+  (replaced in b7c37aa by a run on AADR v66.p1). Rerun every other
   `**Output:**` block on named data and check them with a test, so they
   cannot drift from what the command prints.
-  *Done in 96ee6f3:* every output block is a run on `aadr_v66p1`
+  *Done in ca42e62:* every output block is a run on `aadr_v66p1`
   (merge on the merge fixtures, the error example included);
   `tests/golden/test_readme_examples.py` reruns them. It found `info`'s
   population order random (a HashSet in `dataset_info`): first
@@ -944,31 +944,31 @@ thread count.
   (subcommands get their own files), each complete: synopsis, every
   argument and option with type, default and meaning, input and output
   files, worked examples on real data, how to read the result, caveats, and
-  the reference tool and function it corresponds to. *Done in d2a252a, at
+  the reference tool and function it corresponds to. *Done in ffcbf3d, at
   `python/popmix/skill/` (package data, the one copy) rather than
   `skills/`.*
 - [x] **N2. 1:1 mapping enforced by a test:** walk the Click command tree;
   every command has exactly one doc file and every doc file one command;
   every option and argument of the command appears in its file with the
-  right default; fails when the CLI and the skill drift. *Done in d2a252a
+  right default; fails when the CLI and the skill drift. *Done in ffcbf3d
   (`tests/python/test_skill.py`).*
 - [x] **N3. Examples that run:** the examples in each command file execute in
   the test suite (small bundled data), so they cannot go stale. *Done in
-  d2a252a (`# runs` blocks; AADR examples are `# not run: ...`).*
+  ffcbf3d (`# runs` blocks; AADR examples are `# not run: ...`).*
 - [x] **N4. Ship it:** include the skill in the package (installed with
   popmix) with a command or documented step to install it for Claude
   Code (`~/.claude/skills/popmix`); version it with popmix. *Done in
-  d2a252a (`popmix install-skill`; SKILL.md states the version, tested).*
+  ffcbf3d (`popmix install-skill`; SKILL.md states the version, tested).*
 
 ## O. AADR v66.p1 as the reference dataset (P0)
 
-- [x] **O1. Read TGENO** *Done in 66b3375.* (AdmixTools `transpose_packed`, one row per
+- [x] **O1. Read TGENO** *Done in 2491937.* (AdmixTools `transpose_packed`, one row per
   individual) in popmix, streaming; it suits reading a subset of
   individuals. v66.p1 1240K `.geno` begins `TGENO 23089 1233013`.
-- [x] **O2. TGENO misdetected as text EIGENSTRAT.** *Done in 66b3375.* `dataset_info` on the v66.p1
+- [x] **O2. TGENO misdetected as text EIGENSTRAT.** *Done in 2491937.* `dataset_info` on the v66.p1
   prefix reports `format: eigenstrat`; analyses would read garbage. Detect
   the header and support it (O1) or refuse with a clear error. [confirmed]
-- [x] **O3. Build AdmixTools ≥ 8 convertf** *Done in 26e9dbb.* as a reference tool (the system
+- [x] **O3. Build AdmixTools ≥ 8 convertf** *Done in a11aa81.* as a reference tool (the system
   EIGENSOFT convertf fails: "bad ID (SNP): TGENO ..."); record its version.
 - [x] **O4. Migrate every AADR golden from v62.0 to v66.p1** (`/references/aadr/v66.p1/v66.p1_1240K.aadr.patch.PUB`):
   v66.p1 population labels carry no data-type suffix (`French`, not
@@ -976,7 +976,7 @@ thread count.
   each reference names its individuals or relabels by suffix. Regenerate
   all references and record the dataset checksums
   (`CHECKSUMS.normalized.md5`).
-  *Done (1d771ee..933ebb3 as cherry-picked, then the tolerance commit):
+  *Done (1d771ee..6ce630f as cherry-picked, then the tolerance commit):
   tests/golden/aadr/build_aadr_v66p1.py builds the labelled dataset from
   checksummed inputs. Four checks the new data broke were resolved with
   measured causes, not looser blanket tolerances: qpgraph_fit stalls at a
@@ -985,7 +985,7 @@ thread count.
   skips where DATES-0003 alone exceeds the printed precision.*
 - [x] **O5. Update CLAUDE.md, README, TESTING.md and generator defaults** to
   v66.p1 paths; keep v62.0 only where a test pins a specific old result.
-- [x] **O6. Data ethics check in CI:** *Done in 803ae88.* a test that fails if any individual or
+- [x] **O6. Data ethics check in CI:** *Done in e42abce.* a test that fails if any individual or
   population removed in a `.p1` release appears in the repository or test
   data.
 
@@ -995,27 +995,27 @@ thread count.
   TGENO (transpose_packed), EIGENSTRAT, ANCESTRYMAP, PACKEDPED, PED, plus
   VCF in (and VCF out). Today TGENO is unsupported in both directions and
   VCF input is inverted (A1). (VCF input fixed in A1 and A7, TGENO in and
-  out in 66b3375; VCF out remains.)
-  *Done in 9663b84:* VCF out (`-of vcf`, .vcf/.vcf.gz) for convertf
+  out in 2491937; VCF out remains.)
+  *Done in 0fec301:* VCF out (`-of vcf`, .vcf/.vcf.gz) for convertf
   and merge, golden against plink2 --export vcf.
 - [x] **P2. Parameter-file compatibility:** `popmix convertf -p file.par` with
   convertf's keys (genotypename, snpname, indivname, outputformat,
   genooutfilename, snpoutfilename, indoutfilename, poplistname, ...), so
   pipelines can swap it in.
-  *Done in 6feca58:* `convertf -p` (`pm.convertf_par`), golden against
+  *Done in a5724eb:* `convertf -p` (`pm.convertf_par`), golden against
   convertf for every output format; found and fixed ANCESTRYMAP read and
   written inverted (and -1 refused).
 - [x] **P3. Subsetting and relabelling:** population list, individual
   include/exclude, SNP list, chromosome and region, relabel populations
   (with H2).
-  *Done in 8ccd327:* convertf `--populations`, `--keep-inds`/`--exclude-inds`,
+  *Done in b072d11:* convertf `--populations`, `--keep-inds`/`--exclude-inds`,
   `--relabel`/`--relabel-pops`, `--keep-snps`/`--exclude-snps`,
   `--chromosomes`, `--region` (`popmix_io::subset`).
-- [x] **P4. Fast:** *Done in 21b6346 and f69af93 (all of AADR v66.p1, TGENO to packed, on a GCP c2d-standard-16: convertf 41.7 min and 7.6 GB, popmix 45 s on 16 threads and 79 s on 1, in 0.5 GB, the same bytes in all three files; found on the way that popmix's .snp wrote X/Y for 23/24 and laid out .snp and .ind otherwise than convertf, fixed in 865e0b0).* streaming, parallel, bounded memory; benchmarked against
+- [x] **P4. Fast:** *Done in 419f74b and f80ace5 (all of AADR v66.p1, TGENO to packed, on a GCP c2d-standard-16: convertf 41.7 min and 7.6 GB, popmix 45 s on 16 threads and 79 s on 1, in 0.5 GB, the same bytes in all three files; found on the way that popmix's .snp wrote X/Y for 23/24 and laid out .snp and .ind otherwise than convertf, fixed in 370795c).* streaming, parallel, bounded memory; benchmarked against
   convertf in section E.
 - [x] **P5. Checked against convertf on every format pair** (golden), with
-  K3. *Done in 538589b (`tests/golden/test_convertf_pairs.py`, 36 pairs).*
-- [x] **P6. Packed headers carry AdmixTools' hashes.** *Done in 281226d.* popmix wrote
+  K3. *Done in 9dcf2a0 (`tests/golden/test_convertf_pairs.py`, 36 pairs).*
+- [x] **P6. Packed headers carry AdmixTools' hashes.** *Done in ffe1e61.* popmix wrote
   `GENO <n> <m> 0`, so AdmixTools 8 convertf aborts on popmix's packed files
   ("indiv file has changed since genotype file was created"). Found by
   K3's test. [confirmed]

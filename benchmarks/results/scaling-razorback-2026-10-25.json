@@ -9,7 +9,7 @@
  },
  "versions": {
   "popmix": "1.0.0",
-  "popmix_commit": "5e836fa",
+  "popmix_commit": "0215a8c",
   "admixtools2": "2.0.10",
   "R": "R version 4.5.2 (2025-10-31)"
  },

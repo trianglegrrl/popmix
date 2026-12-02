@@ -160,7 +160,7 @@ def _classic_graph(o: Path) -> Path:
 
 
 def _classic_qpgraph(i: Path, o: Path) -> list[str]:
-    # tests/golden/admixtools_classic (removed in 9ed980b) ran qpGraph so
+    # tests/golden/admixtools_classic (removed in 4c2cb64) ran qpGraph so
     par = _classic_par(i, o, "qpgraph", outpop="NULL", useallsnps="NO", blgsize=0.05, forcezmode="YES",
                        lsqmode="NO", diag=".0001", bigiter=6, hires="YES", lambdascale=1)
     return _classic("qpGraph", par, "-g", str(_classic_graph(o)), "-o", str(o / "qpgraph.ggg"))

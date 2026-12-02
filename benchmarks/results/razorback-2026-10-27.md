@@ -1,4 +1,4 @@
-Measured 2026-10-27 on 13th Gen Intel(R) Core(TM) i7-1360P (16 threads, 62.4 GB); popmix 1.0.0 (c44ea2b), admixtools2 2.0.10; median of 5 runs after a warm-up run. Reference times are from the run of 2026-10-25 (the reference tools are unchanged; agreement is checked against that run's outputs); popmix was run again.
+Measured 2026-10-27 on 13th Gen Intel(R) Core(TM) i7-1360P (16 threads, 62.4 GB); popmix 1.0.0 (5afe4c3), admixtools2 2.0.10; median of 5 runs after a warm-up run. Reference times are from the run of 2026-10-25 (the reference tools are unchanged; agreement is checked against that run's outputs); popmix was run again.
 
 | Analysis | Reference | Reference time | popmix time (threads) | Speed-up | Peak memory, ref / popmix | Agreement | Same output at every thread count |
 |---|---|---|---|---|---|---|---|

@@ -18,7 +18,7 @@ pytest tests/python tests/golden --run-slow # everything: about 50 minutes
 
 ## Test Summary
 
-Counted on 2026-10-25 (commit 66b3375); `cargo test --workspace` and
+Counted on 2026-10-25 (commit 2491937); `cargo test --workspace` and
 `pytest --collect-only -q tests/python tests/golden --run-slow` give the
 current numbers.
 
