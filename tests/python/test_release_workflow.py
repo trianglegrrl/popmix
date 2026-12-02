@@ -85,6 +85,14 @@ def test_wheels_are_installed_and_run_on_the_oldest_and_newest_python(workflow: 
                    for i, s in enumerate(steps) if s.get("run", "").strip() == CHECK), name
 
 
+def test_jobs_that_check_the_oldest_python_run_on_a_pinned_linux(workflow: dict) -> None:
+    # ubuntu-latest moved to 26.04, where actions/setup-python has no 3.9
+    for name, job in workflow["jobs"].items():
+        versions = [s.get("with", {}).get("python-version") for s in job["steps"]]
+        if OLDEST in versions:
+            assert "ubuntu-latest" not in _runners(job), name
+
+
 def test_the_check_installs_the_wheel_runs_it_and_finds_the_skill() -> None:
     # the skill is package data (python/popmix/skill/): the built wheel must hold it
     script = "".join((ROOT / ".github/scripts" / name).read_text(encoding="utf-8")

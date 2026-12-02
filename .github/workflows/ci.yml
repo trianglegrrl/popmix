@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          - runner: ubuntu-24.04
           - runner: ubuntu-24.04-arm
           - runner: macos-15
           # the macOS wheel is universal2: Apple Silicon above, Intel here
@@ -86,5 +86,5 @@ jobs:
         run: python -m pytest tests/golden
 
       - name: Small benchmark
-        if: matrix.runner == 'ubuntu-latest'
+        if: matrix.runner == 'ubuntu-24.04'
         run: python benchmarks/smoke.py --repeats 3 --out "$GITHUB_STEP_SUMMARY"
