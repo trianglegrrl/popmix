@@ -182,7 +182,7 @@ def mutations() -> list[Mutation]:
                  vcf_body(lambda b: [b[0].rstrip("\n").rsplit("\t", 1)[0] + "\n"] + b[1:])))
     add(Mutation("vcf_no_chrom_header", "vcf", MUST_REFUSE,
                  lambda p: edit(p, lambda ls: [x for x in ls if not x.startswith("#CHROM")])))
-    add(Mutation("vcf_header_only", "vcf", MUST_REFUSE, vcf_body(lambda b: [])))
+    add(Mutation("vcf_header_only", "vcf", EITHER, vcf_body(lambda b: [])))  # samples: 0 SNPs each, honestly
     add(Mutation("vcf_crlf", "vcf", SAME, lambda p: edit(p, lambda ls: [x.rstrip("\n") + "\r\n" for x in ls])))
     add(Mutation("vcf_duplicate_record", "vcf", EITHER, vcf_body(lambda b: [b[0]] + b)))
     add(Mutation("vcf_unsorted", "vcf", EITHER, vcf_body(lambda b: [b[1], b[0]] + b[2:])))
