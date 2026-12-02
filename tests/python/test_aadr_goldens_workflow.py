@@ -51,3 +51,29 @@ def test_runs_the_golden_tests(steps: list[dict]) -> None:
 
 def test_reads_the_subset_where_the_goldens_look(workflow: dict) -> None:
     assert workflow["env"]["POPMIX_REFERENCE_CACHE"] == "${{ github.workspace }}/.references"
+
+
+ADMIXTOOLS_COMMIT = "b10ddcfdf43792125052c8bc8b8a96cf5335eb56"  # DReichLab/AdmixTools v8.0.2
+BUILD = ROOT / ".github/scripts/build-convertf.sh"
+
+
+def test_builds_admixtools_8_convertf_from_the_pinned_commit() -> None:
+    script = BUILD.read_text(encoding="utf-8")
+    assert ADMIXTOOLS_COMMIT in script
+    assert "make convertf" in script
+
+
+def test_the_convertf_build_runs_before_the_goldens(steps: list[dict]) -> None:
+    runs = [s.get("run", "") for s in steps]
+    build = next(i for i, r in enumerate(runs) if "build-convertf.sh" in r)
+    goldens = next(i for i, r in enumerate(runs) if "pytest tests/golden" in r)
+    assert build < goldens
+
+
+def test_the_goldens_find_the_built_convertf(workflow: dict) -> None:
+    assert workflow["env"]["POPMIX_CONVERTF"] == "${{ github.workspace }}/.references/admixtools-8.0.2/convertf"
+
+
+def test_caches_convertf_keyed_on_the_build_script(steps: list[dict]) -> None:
+    keys = [s["with"]["key"] for s in steps if s.get("uses", "").startswith("actions/cache")]
+    assert "admixtools-8.0.2-${{ runner.os }}-${{ hashFiles('.github/scripts/build-convertf.sh') }}" in keys

@@ -1,8 +1,9 @@
 # Weekly, and by hand: the golden tests on the AADR v66.p1 subset, fetched
 # from its Zenodo record (tests/golden/aadr/archive_aadr_v66p1.py) and
-# cached between runs. The goldens that run a reference tool (admixtools2 in
-# R, AdmixTools 8 convertf, PLINK 2, ...) skip here; the rest compare popmix
-# on AADR with the reference results in the repository.
+# cached between runs. AdmixTools 8 convertf is built here, so the goldens
+# that run it do too; those that run another reference tool (admixtools2 in
+# R, PLINK 2, ...) skip; the rest compare popmix on AADR with the reference
+# results in the repository.
 name: aadr-goldens
 
 on:
@@ -15,6 +16,7 @@ permissions:
 
 env:
   POPMIX_REFERENCE_CACHE: ${{ github.workspace }}/.references
+  POPMIX_CONVERTF: ${{ github.workspace }}/.references/admixtools-8.0.2/convertf
 
 jobs:
   goldens:
@@ -40,6 +42,16 @@ jobs:
           key: aadr-v66p1-${{ hashFiles('tests/golden/aadr/archive_aadr_v66p1.py') }}
       - name: Fetch the AADR v66.p1 subset
         run: python tests/golden/aadr/archive_aadr_v66p1.py fetch
+
+      - uses: actions/cache@v4
+        with:
+          path: .references/admixtools-8.0.2
+          key: admixtools-8.0.2-${{ runner.os }}-${{ hashFiles('.github/scripts/build-convertf.sh') }}
+      - name: Build AdmixTools 8 convertf
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgsl-dev libopenblas-dev
+          bash .github/scripts/build-convertf.sh .references/admixtools-8.0.2
 
       # all of them, slow ones too: 6.5 minutes on 4 CPUs (measured on a
       # 4-CPU-pinned GCP VM, 2026-10-28), after a build of about 5
