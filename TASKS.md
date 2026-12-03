@@ -1066,10 +1066,19 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   *Done (1.0.1):* on DeepVariant 1.9's HG002 WGS gVCF (1 GB, 82M reference
   blocks) popmix reads the same 8,491,499 SNPs as from its VCF, in 9 s:
   the PLINK sets converted from each are identical, byte for byte.
-- [ ] **Q2. Invariance on real data,** no reference tool needed: results
+- [x] **Q2. Invariance on real data,** no reference tool needed: results
   unchanged when samples or SNPs are shuffled, at any thread count, and
   after a round trip through every convertf format; f4(A,B;C,D) =
   -f4(B,A;C,D); a duplicated sample is caught, not double-counted.
+  *Done:* `hardening/invariance.py` on AADR v66.p1 1240K (8 populations,
+  1,089,362 SNPs, 713 blocks): every block's f2 and FST bit for bit the
+  same at 1, 4 and 16 threads, with the samples shuffled, and after a
+  round trip through every format (through VCF, the genotypes); with the
+  chromosomes reversed the same blocks, summed in another order (1.4e-12
+  relative); f4's symmetries within 6.5e-13, f3's exact. Found: a sample
+  listed twice was counted twice in silence (Han's f2 blocks off by up to
+  15x); a sample file naming one twice is now refused at its line, keyed
+  as each format keys samples (`sample_ids.rs`, `test_duplicate_samples.py`).
 - [ ] **Q3. Differential sweeps against the reference tools:** random
   configurations drawn from real data (population quartets, qpAdm sources
   and outgroups, graphs, sample subsets, SNP filters), run in popmix and in

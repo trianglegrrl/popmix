@@ -281,6 +281,7 @@ pub fn read_ind_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
     let content = crate::read_text(path)?;
 
     let mut samples = Vec::new();
+    let mut seen = crate::sample_ids::Seen::default();
 
     for (line_num, line) in content.lines().enumerate() {
         let line = line.trim();
@@ -298,6 +299,7 @@ pub fn read_ind_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
         }
 
         let id = fields[0].to_string();
+        seen.note(path, line_num + 1, &id, line_num + 1, "line")?;
         let population = PopulationId::new(fields[2]);
 
         samples.push(

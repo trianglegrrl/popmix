@@ -246,6 +246,7 @@ pub fn read_fam_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
     let content = crate::read_text(path)?;
 
     let mut samples = Vec::new();
+    let mut seen = crate::sample_ids::Seen::default();
 
     for (line_num, line) in content.lines().enumerate() {
         let line = line.trim();
@@ -262,6 +263,8 @@ pub fn read_fam_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
             ));
         }
 
+        let key = format!("{} {}", fields[0], fields[1]);
+        seen.note(path, line_num + 1, &key, line_num + 1, "line")?;
         let population = PopulationId::new(fields[0]);
         let id = fields[1].to_string();
         let sex = fields.get(4).map_or(Sex::Unknown, |c| Sex::from_fam(c));

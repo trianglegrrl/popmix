@@ -36,6 +36,7 @@ pub mod packedancestrymap;
 pub mod ped;
 pub mod plink;
 mod provenance;
+mod sample_ids;
 pub mod sample_subset;
 pub mod streaming;
 pub mod subset;

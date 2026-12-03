@@ -91,6 +91,10 @@ pub(crate) fn read_header(reader: &mut dyn BufRead, path: &Path) -> Result<(Vec<
                  with no genotypes to read",
             ));
         }
+        let mut seen = crate::sample_ids::Seen::default();
+        for (k, name) in fields[9..].iter().enumerate() {
+            seen.note(path, number, name, k + 1, "sample column")?;
+        }
         let samples = fields[9..]
             .iter()
             .map(|name| {

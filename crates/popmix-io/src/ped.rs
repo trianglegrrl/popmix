@@ -283,6 +283,7 @@ fn read_pedind_file(path: &str) -> Result<Vec<Sample>> {
     let file = File::open(path).with_path(path)?;
     let reader = BufReader::new(file);
     let mut samples = Vec::new();
+    let mut seen = crate::sample_ids::Seen::default();
 
     for (line_num, line) in reader.lines().enumerate() {
         let line = line.with_path(path)?;
@@ -301,6 +302,14 @@ fn read_pedind_file(path: &str) -> Result<Vec<Sample>> {
         }
 
         // FID is used as population, IID as sample ID
+        let key = format!("{} {}", fields[0], fields[1]);
+        seen.note(
+            std::path::Path::new(path),
+            line_num + 1,
+            &key,
+            line_num + 1,
+            "line",
+        )?;
         let population = fields[0].to_string();
         let id = fields[1].to_string();
 
@@ -315,6 +324,7 @@ fn read_samples_from_ped(path: &str) -> Result<Vec<Sample>> {
     let file = File::open(path).with_path(path)?;
     let reader = BufReader::new(file);
     let mut samples = Vec::new();
+    let mut seen = crate::sample_ids::Seen::default();
 
     for (line_num, line) in reader.lines().enumerate() {
         let line = line.with_path(path)?;
@@ -333,6 +343,14 @@ fn read_samples_from_ped(path: &str) -> Result<Vec<Sample>> {
         }
 
         // FID is used as population, IID as sample ID
+        let key = format!("{} {}", fields[0], fields[1]);
+        seen.note(
+            std::path::Path::new(path),
+            line_num + 1,
+            &key,
+            line_num + 1,
+            "line",
+        )?;
         let population = fields[0].to_string();
         let id = fields[1].to_string();
 
