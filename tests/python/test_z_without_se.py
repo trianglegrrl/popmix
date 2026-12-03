@@ -55,3 +55,11 @@ def test_compare_fits_has_no_z_when_every_replicate_agrees():
     assert r["se"] == 0.0
     assert math.isnan(r["z"])
     assert math.isnan(r["p"])
+
+
+def test_a_one_source_qpadm_weight_is_one_with_no_error(dg6):
+    # Q3 sweep: admixtools2 gives the SE of a weight that is 1 by
+    # construction as rounding noise (3e-14 on AADR); it has none
+    r = pm.qpadm(dg6, ["French.DG"], ["Mbuti.DG", "Yoruba.DG", "Papuan.DG"], "Han.DG")
+    assert list(r.weights) == [1.0]
+    assert list(r.weight_se) == [0.0]

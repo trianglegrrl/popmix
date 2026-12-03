@@ -372,7 +372,10 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   information", not "no effect" (z = 0, as popmix's Rust f3 and f4 gave)
   nor "certain" (z = Inf, as its genotype-path statistics gave for a
   constant D). This covers f3 and f4 on f2 blocks, `qpdstat` and `qp3pop`
-  on genotypes, `f4ratio` and `compare_fits`.
+  on genotypes, `f4ratio` and `compare_fits`. The same holds for qpAdm's
+  weight of a single source, 1 by construction: its SE is 0, where
+  admixtools2's is rounding noise (3e-14 in 218 of the Q3 sweep's 600
+  models).
 - **Impact:** only statistics whose SE is 0 or rounding noise: a population
   repeated where the statistic cancels, or a statistic constant across
   blocks. Others are unchanged.

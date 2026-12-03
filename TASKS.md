@@ -1096,6 +1096,15 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   other populations (ADMIXTOOLS2-0010; popmix's own per pair, compat
   reproduces it). Left: 2 f2 blocks near 0 that differ by 2e-15
   (cancellation, 1e-13 of the terms).
+  *qpAdm and qpGraph done:* `hardening/sweep_models.py`/`.R`: 30
+  configurations of 9 pool populations, 600 random qpAdm models (1-3
+  sources) and 120 random admixture graphs (4-6 leaves, 0-2 admixture
+  events) against admixtools2: weights, SEs, every popdrop and rankdrop
+  row, and graph scores, all agree. Explained, not disagreements: a
+  single source's weight SE, 0 by construction where admixtools2 has
+  3e-14 (218; ADMIXTOOLS2-0008); p below 1e-300, 0 against R's
+  subnormals (9); degenerate models with weights or SEs above 10 (24).
+  popmix's own graph fits never score worse than admixtools2's.
 - [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
   transitions only, blocks with no data for a population (singular qpAdm
   covariance, qpGraph that never converges, DATES on a sparse chromosome);
