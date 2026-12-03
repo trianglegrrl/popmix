@@ -705,9 +705,7 @@ pub(crate) fn read_genotypes_range(
         return read_eigenstrat(py, prefix, snp_range);
     }
 
-    Err(missing_file(format!(
-        "No genotype files found for prefix: {prefix}"
-    )))
+    Err(missing_file(popmix_io::dataset::no_genotype_files(prefix)))
 }
 
 /// Every genotype of a dataset in any format, each sample pseudohaploid

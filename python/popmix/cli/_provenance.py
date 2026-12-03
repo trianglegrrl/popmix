@@ -26,7 +26,7 @@ import popmix as pm
 #: Output parameters, the main one first.
 OUTPUTS = ("output", "output_prefix", "output_dir", "output_graph", "plot", "heatmap", "plot_fit")
 #: Files that make up a genotype prefix.
-PREFIX_FILES = (".geno", ".snp", ".ind", ".bed", ".bim", ".fam", ".pgen", ".pvar", ".psam", ".vcf", ".vcf.gz")
+PREFIX_FILES = (".geno", ".snp", ".ind", ".bed", ".bim", ".fam", ".pgen", ".pvar", ".psam", ".vcf", ".vcf.gz", ".vcf.bgz")
 
 
 def _jsonable(value: Any) -> Any:

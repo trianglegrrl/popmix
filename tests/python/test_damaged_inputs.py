@@ -133,3 +133,13 @@ def test_a_byte_order_mark_in_plink_and_vcf_files_is_skipped(tmp_path):
     data = pm.read_plink(str(plink))
     assert data.samples[0].id == "s0"
     assert data.n_snps == N_SNPS
+
+
+@pytest.mark.parametrize("packed", ["packedancestrymap", "tgeno"])
+def test_a_packed_geno_read_as_eigenstrat_text_says_it_is_packed(tmp_path, packed):
+    prefix = write(tmp_path / "g", good_lines())
+    out = tmp_path / packed
+    pm.convertf(prefix, str(out), output_format=packed)
+    with pytest.raises(ValueError, match="packed .geno") as err:
+        pm.read_eigenstrat(str(out))
+    assert "read_genotypes" in str(err.value)

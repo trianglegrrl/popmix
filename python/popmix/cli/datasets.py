@@ -41,7 +41,7 @@ def info(prefix: str, populations: bool):
     """Show dataset information.
 
     PREFIX is the path prefix for the genotype files (without extension),
-    or the full path to a VCF file (with .vcf or .vcf.gz extension).
+    or the full path to a VCF file (with .vcf, .vcf.gz or .vcf.bgz extension).
     """
     try:
         info_dict = pm.dataset_info(prefix)
@@ -79,7 +79,7 @@ def populations(prefix: str, pattern: str | None, output_format: str):
     """List all populations in a dataset with sample counts.
 
     PREFIX is the path prefix for the genotype files (without extension),
-    or the full path to a VCF file (with .vcf or .vcf.gz extension).
+    or the full path to a VCF file (with .vcf, .vcf.gz or .vcf.bgz extension).
 
     Examples:
         popmix populations /path/to/data

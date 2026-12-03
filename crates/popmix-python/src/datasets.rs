@@ -133,9 +133,7 @@ pub(crate) fn dataset_info(prefix: &str) -> PyResult<HashMap<String, Py<PyAny>>>
             return Ok(info);
         }
 
-        Err(missing_file(format!(
-            "No genotype files found for prefix: {prefix}"
-        )))
+        Err(missing_file(popmix_io::dataset::no_genotype_files(prefix)))
     })
 }
 
@@ -171,7 +169,9 @@ pub(crate) fn list_populations(py: Python<'_>, prefix: &str) -> PyResult<Vec<(St
         }
 
         if let Some(path) = vcf_path(prefix) {
-            return Ok(count_populations(open_vcf(&path)?.samples()));
+            return Ok(count_populations(&popmix_io::vcf_header::read_vcf_samples(
+                &path,
+            )?));
         }
 
         // Check for PLINK format
@@ -192,9 +192,7 @@ pub(crate) fn list_populations(py: Python<'_>, prefix: &str) -> PyResult<Vec<(St
             return Ok(count_populations(&samples));
         }
 
-        Err(missing_file(format!(
-            "No genotype files found for prefix: {prefix}"
-        )))
+        Err(missing_file(popmix_io::dataset::no_genotype_files(prefix)))
     })
 }
 

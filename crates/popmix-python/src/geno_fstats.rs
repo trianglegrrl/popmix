@@ -9,7 +9,7 @@ use popmix_core::{
     F3GenoOptions, F4Mode, GenoPopulations, GenoStats, GenotypeMatrix, GenotypeRows, MatrixRows,
     Sample, Snp,
 };
-use popmix_io::{PackedRows, SnpMajorRows};
+use popmix_io::{PackedRows, SnpMajor, SnpMajorRows};
 
 use crate::genotypes::read_genotypes_of;
 use crate::ploidy::{mapped, ploidy_rule, PloidyRule};
@@ -61,24 +61,78 @@ fn open_source_filtered_with(
     keep_snp: &dyn Fn(&Snp) -> bool,
     rule: PloidyRule,
 ) -> PyResult<(Source, Vec<Snp>, GenoPopulations, Vec<Sample>)> {
-    let pop_refs: Vec<&str> = populations
-        .iter()
-        .map(std::string::String::as_str)
-        .collect();
+    source_of(
+        prefix,
+        Opened::new(prefix, populations, rule)?,
+        populations,
+        keep_snp,
+    )
+}
+
+/// A dataset opened once: its samples (with their ploidy set) and SNPs, and
+/// its genotypes, mapped in place or read.
+pub(crate) struct Opened {
+    pub(crate) samples: Vec<Sample>,
+    snps: Vec<Snp>,
+    file: Option<SnpMajor>,
+    matrix: Option<GenotypeMatrix>,
+}
+
+impl Opened {
+    /// Open `prefix` for the samples of `populations`, their ploidy found
+    /// by `rule`.
+    pub(crate) fn new(prefix: &str, populations: &[String], rule: PloidyRule) -> PyResult<Self> {
+        let mut opened = if let Some(m) = mapped(prefix)? {
+            Opened {
+                samples: m.samples,
+                snps: m.snps,
+                file: Some(m.file),
+                matrix: None,
+            }
+        } else {
+            let geno = read_genotypes_of(prefix, populations)?;
+            Opened {
+                samples: geno.samples().to_vec(),
+                snps: geno.snps().to_vec(),
+                file: None,
+                matrix: Some(geno),
+            }
+        };
+        opened.set_ploidy(rule, populations);
+        Ok(opened)
+    }
+
+    /// Find the ploidy of the samples of `populations` again, by `rule`.
+    pub(crate) fn set_ploidy(&mut self, rule: PloidyRule, populations: &[String]) {
+        match (&self.file, &mut self.matrix) {
+            (Some(file), _) => {
+                let pops: Vec<&str> = populations.iter().map(String::as_str).collect();
+                rule.apply_mapped(file, &mut self.samples, &pops);
+            }
+            (None, Some(m)) => {
+                rule.apply(m);
+                self.samples = m.samples().to_vec();
+            }
+            (None, None) => unreachable!("a dataset is mapped or read"),
+        }
+    }
+}
+
+/// The row source of `opened` for `populations` and the SNPs `keep_snp`
+/// keeps, as `open_source` gives it.
+pub(crate) fn source_of(
+    prefix: &str,
+    opened: Opened,
+    populations: &[String],
+    keep_snp: &dyn Fn(&Snp) -> bool,
+) -> PyResult<(Source, Vec<Snp>, GenoPopulations, Vec<Sample>)> {
+    let Opened {
+        samples,
+        snps,
+        file,
+        matrix,
+    } = opened;
     let index = |pop: &str| populations.iter().position(|p| p == pop);
-    let (samples, snps, file, matrix) = if let Some(mut m) = mapped(prefix)? {
-        rule.apply_mapped(&m.file, &mut m.samples, &pop_refs);
-        (m.samples, m.snps, Some(m.file), None)
-    } else {
-        let mut geno = read_genotypes_of(prefix, populations)?;
-        rule.apply(&mut geno);
-        (
-            geno.samples().to_vec(),
-            geno.snps().to_vec(),
-            None,
-            Some(geno),
-        )
-    };
     popmix_core::genotypes::check_sorted(&snps)?;
 
     let mut selected = Vec::new();
@@ -301,18 +355,7 @@ pub fn sample_ploidy(
     pseudohaploid: &str,
 ) -> PyResult<Vec<(String, u8)>> {
     let rule = ploidy_rule(pseudohaploid)?;
-    let pop_refs: Vec<&str> = populations
-        .iter()
-        .map(std::string::String::as_str)
-        .collect();
-    let samples = if let Some(mut m) = mapped(prefix)? {
-        rule.apply_mapped(&m.file, &mut m.samples, &pop_refs);
-        m.samples
-    } else {
-        let mut geno = read_genotypes_of(prefix, &populations)?;
-        rule.apply(&mut geno);
-        geno.samples().to_vec()
-    };
+    let samples = Opened::new(prefix, &populations, rule)?.samples;
     Ok(samples
         .into_iter()
         .filter(|s| populations.iter().any(|p| p == s.population.as_str()))

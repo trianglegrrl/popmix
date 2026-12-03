@@ -43,6 +43,16 @@ impl EigenstratReader {
                 path: geno_path.into(),
             });
         }
+        if crate::tgeno::is_tgeno_format(&geno_path)?
+            || crate::packedancestrymap::is_packed_format(&geno_path)?
+        {
+            return Err(PopmixError::parse(
+                &geno_path,
+                1,
+                "a packed .geno (PACKEDANCESTRYMAP or TGENO), not EIGENSTRAT text; \
+                 read_genotypes detects the format",
+            ));
+        }
 
         Ok(EigenstratReader {
             prefix,

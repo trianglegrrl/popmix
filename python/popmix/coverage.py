@@ -44,11 +44,10 @@ def sample_coverage(prefix: str | os.PathLike[str], populations: Sequence[str] |
     prefix = os.fspath(prefix)
     pops = names(populations) if populations is not None else \
         [p for p, _ in _core.list_populations(prefix) if p != "Ignore"]
-    rows, n_snps = _core.sample_calls(prefix, pops, auto_only=auto_only)
-    df = pd.DataFrame(rows, columns=["id", "pop", "snps_called", "heterozygous"])
+    rows, n_snps = _core.sample_table(prefix, pops, auto_only=auto_only)
+    df = pd.DataFrame(rows, columns=["id", "pop", "snps_called", "heterozygous", "ploidy", "ploidy_admixtools2"])
     df["called_fraction"] = df["snps_called"] / n_snps if n_snps else float("nan")
     df["heterozygosity"] = df["heterozygous"] / df["snps_called"].where(df["snps_called"] > 0)
-    for column, rule in (("ploidy", "detect"), ("ploidy_admixtools2", "admixtools2")):
-        ploidy = dict(_core.sample_ploidy(prefix, pops, rule))
-        df[column] = df["id"].map(ploidy).astype("Int64")
+    for column in ("ploidy", "ploidy_admixtools2"):
+        df[column] = df[column].astype("Int64")
     return df[["id", "pop", "snps_called", "called_fraction", "heterozygosity", "ploidy", "ploidy_admixtools2"]]

@@ -21,6 +21,7 @@ use std::path::Path;
 use popmix_core::error::{PopmixError, Result};
 
 pub mod ancestrymap;
+mod bgzf;
 pub mod dataset;
 pub mod eigenstrat;
 pub mod extract;
@@ -41,6 +42,7 @@ pub mod subset;
 pub mod tgeno;
 pub mod tgeno_stream;
 pub mod vcf;
+pub mod vcf_header;
 pub mod vcf_writer;
 pub mod writers;
 
@@ -110,25 +112,14 @@ impl GenoFormat {
     /// that share extensions (EIGENSTRAT vs PACKEDANCESTRYMAP),
     /// examines file contents.
     ///
-    /// For VCF files, pass the full path (including .vcf or .vcf.gz extension).
+    /// For VCF files, pass the full path (with its .vcf, .vcf.gz or .vcf.bgz
+    /// extension), or the prefix.
     pub fn detect(prefix: impl AsRef<Path>) -> Result<Self> {
         let prefix = prefix.as_ref();
         let prefix_str = prefix.to_string_lossy();
 
-        // Check for VCF format (full path with extension)
-        if (prefix_str.ends_with(".vcf") || prefix_str.ends_with(".vcf.gz"))
-            && Path::new(prefix).exists()
-        {
-            return Ok(GenoFormat::Vcf);
-        }
-
-        // Check for VCF format with prefix (add .vcf or .vcf.gz)
-        let vcf_path = format!("{prefix_str}.vcf");
-        let vcf_gz_path = format!("{prefix_str}.vcf.gz");
-        if Path::new(&vcf_gz_path).exists() {
-            return Ok(GenoFormat::Vcf);
-        }
-        if Path::new(&vcf_path).exists() {
+        // a VCF, by its full path or its prefix
+        if crate::dataset::vcf_path(prefix).is_some() {
             return Ok(GenoFormat::Vcf);
         }
 

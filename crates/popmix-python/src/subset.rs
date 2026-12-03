@@ -9,7 +9,6 @@ use popmix_io::subset::Subset;
 use pyo3::prelude::*;
 
 use crate::compute;
-use crate::warnings::with_warnings;
 
 /// A [`Subset`] from the keyword arguments of `convertf` and
 /// `select_samples`.
@@ -83,7 +82,7 @@ pub(crate) fn select_samples(
         None,
     );
     compute(py, || {
-        let samples = with_warnings(|warn| popmix_io::dataset::read_samples(prefix, warn))?;
+        let samples = popmix_io::dataset::read_samples(prefix)?;
         let (_, kept) = s.samples(&samples)?;
         Ok(kept
             .into_iter()

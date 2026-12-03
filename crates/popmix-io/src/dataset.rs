@@ -12,21 +12,53 @@ use crate::{
     GenoFormat, PackedAncestryMapReader, PedReader, PlinkReader, SnpMajor, VcfReader,
 };
 
-/// The VCF file of `prefix`: the path itself, or with .vcf.gz or .vcf added.
-// the comparisons are of a lower-cased name
-#[allow(clippy::case_sensitive_file_extension_comparisons)]
+/// The VCF file of `prefix`: the path itself, or with .vcf.gz, .vcf.bgz
+/// or .vcf added.
 pub fn vcf_path(prefix: impl AsRef<Path>) -> Option<PathBuf> {
     let prefix = prefix.as_ref();
-    // lower-cased, so that a.VCF.GZ is a VCF too
-    let name = prefix.as_os_str().to_string_lossy().to_lowercase();
-
-    if (name.ends_with(".vcf") || name.ends_with(".vcf.gz")) && prefix.exists() {
+    if crate::vcf_header::is_vcf_name(prefix) && prefix.exists() {
         return Some(prefix.to_path_buf());
     }
-    [".vcf.gz", ".vcf"]
+    crate::vcf_header::VCF_EXTENSIONS
         .iter()
         .map(|e| with_suffix(prefix, e))
         .find(|p| p.exists())
+}
+
+/// The message for a `prefix` with no genotype files popmix reads, naming
+/// the conversion for a BCF or a PLINK 2 .pgen found there instead.
+pub fn no_genotype_files(prefix: &str) -> String {
+    let given = Path::new(prefix);
+    let named = |ext: &str| {
+        let lower = prefix.to_lowercase();
+        if lower.ends_with(&format!(".{ext}")) && given.exists() {
+            Some(given.to_path_buf())
+        } else {
+            Some(with_suffix(given, &format!(".{ext}"))).filter(|p| p.exists())
+        }
+    };
+    let hint = if let Some(bcf) = named("bcf") {
+        format!(
+            "; {} is BCF, which popmix does not read: convert it with \
+             `bcftools view -Oz -o OUT.vcf.gz {}`",
+            bcf.display(),
+            bcf.display()
+        )
+    } else if let Some(pgen) = named("pgen") {
+        let stem = pgen.with_extension("");
+        format!(
+            "; {} is PLINK 2, which popmix does not read: convert it with \
+             `plink2 --pfile {} --make-bed --out OUT`",
+            pgen.display(),
+            stem.display()
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "No genotype files found for prefix: {prefix} (popmix reads .vcf, .vcf.gz, .vcf.bgz, \
+         .bed, .ped, .ancestrymapgeno and .geno){hint}"
+    )
 }
 
 /// Open a VCF, warning about the records left out because they are not
@@ -47,9 +79,9 @@ pub fn open_vcf(path: impl AsRef<Path>, warn: &mut dyn FnMut(Warning)) -> Result
 
 /// The samples of the dataset at `prefix` (or a VCF's full path), from its
 /// sample file alone (.fam, .ind, a TGENO header, or the VCF header).
-pub fn read_samples(prefix: &str, warn: &mut dyn FnMut(Warning)) -> Result<Vec<Sample>> {
+pub fn read_samples(prefix: &str) -> Result<Vec<Sample>> {
     if let Some(path) = vcf_path(prefix) {
-        return Ok(open_vcf(&path, warn)?.samples().to_vec());
+        return crate::vcf_header::read_vcf_samples(path);
     }
     if Path::new(&format!("{prefix}.bed")).exists() {
         return crate::plink::read_fam_file(format!("{prefix}.fam"));
@@ -175,7 +207,7 @@ pub fn read_genotypes(
     }
     Err(PopmixError::FileNotFound {
         path: format!(
-            "{} (no genotype files: .vcf, .vcf.gz, .bed, .ped, .ancestrymapgeno or .geno)",
+            "{} (no genotype files: .vcf, .vcf.gz, .vcf.bgz, .bed, .ped, .ancestrymapgeno or .geno)",
             prefix.display()
         )
         .into(),

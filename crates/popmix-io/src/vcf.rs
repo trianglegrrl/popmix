@@ -9,17 +9,13 @@
 //! batches of them are parsed in parallel, and the genotypes are kept packed
 //! (2 bits each) rather than a byte per genotype.
 
-use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-use flate2::read::MultiGzDecoder;
 use ndarray::Array2;
 
 use crate::streaming::SnpMajor;
-use popmix_core::{
-    Chromosome, Genotype, GenotypeMatrix, Ploidy, PopmixError, PopulationId, Result, Sample, Snp,
-};
+use popmix_core::{Chromosome, Genotype, GenotypeMatrix, PopmixError, Result, Sample, Snp};
 
 /// Reader for VCF (Variant Call Format) files.
 ///
@@ -81,13 +77,7 @@ impl VcfReader {
     /// - A gzip-compressed VCF file (.vcf.gz)
     pub fn new(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let is_gzipped = path
-            .as_os_str()
-            .to_string_lossy()
-            .to_lowercase()
-            .ends_with(".gz");
-
-        let scan = scan_vcf(path, is_gzipped)?;
+        let scan = scan_vcf(path)?;
         Ok(VcfReader {
             path: path.to_path_buf(),
             samples: scan.samples,
@@ -288,9 +278,13 @@ fn parse_line(path: &Path, number: usize, line: &[u8], names: &[Sample]) -> Resu
             path,
             number,
             format!(
-                "Expected {} columns, got {}",
+                "the header names {n_samples} sample{}, so a data line has {} columns; \
+                 this one has {} ({} sample column{})",
+                if n_samples == 1 { "" } else { "s" },
                 9 + n_samples,
-                n_fixed + samples.len()
+                n_fixed + samples.len(),
+                samples.len(),
+                if samples.len() == 1 { "" } else { "s" },
             ),
         ));
     }
@@ -346,72 +340,12 @@ struct Scan {
 /// Read a VCF once: the header on this thread, then the data lines,
 /// decompressed and split into batches by a reading thread, parsed in
 /// parallel and kept in file order.
-fn scan_vcf(path: &Path, is_gzipped: bool) -> Result<Scan> {
+fn scan_vcf(path: &Path) -> Result<Scan> {
     use rayon::prelude::*;
     use std::sync::mpsc::sync_channel;
 
-    let file = File::open(path).map_err(|e| PopmixError::io(e, path))?;
-    let mut reader: Box<dyn BufRead + Send> = if is_gzipped {
-        // bgzip (the usual .vcf.gz) is a series of gzip members
-        Box::new(BufReader::with_capacity(1 << 20, MultiGzDecoder::new(file)))
-    } else {
-        Box::new(BufReader::with_capacity(1 << 20, file))
-    };
-
-    // the header, to the #CHROM line
-    let mut samples = Vec::new();
-    let mut number = 0;
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        let n = reader
-            .read_until(b'\n', &mut line)
-            .map_err(|e| PopmixError::io(e, path))?;
-        if n == 0 {
-            break;
-        }
-        number += 1;
-        let text = String::from_utf8_lossy(&line);
-        let text = text.trim_end_matches(['\n', '\r']);
-        // a byte-order mark before the first line
-        let text = if number == 1 {
-            text.trim_start_matches('\u{feff}')
-        } else {
-            text
-        };
-        if text.starts_with("##") || text.is_empty() {
-            continue;
-        }
-        if text.starts_with("#CHROM") {
-            let fields: Vec<&str> = text.split('\t').collect();
-            if fields.len() < 10 {
-                return Err(PopmixError::parse(
-                    path,
-                    number,
-                    "VCF header must have at least 10 columns (including sample columns)",
-                ));
-            }
-            // VCF doesn't have population info - use sample ID as population
-            samples = fields[9..]
-                .iter()
-                .map(|name| {
-                    Sample::with_ploidy(
-                        name.to_string(),
-                        PopulationId::new(name.to_string()),
-                        Ploidy::Diploid,
-                    )
-                })
-                .collect();
-        }
-        break;
-    }
-    if samples.is_empty() {
-        return Err(PopmixError::parse(
-            path,
-            0,
-            "No samples found in VCF header",
-        ));
-    }
+    let mut reader = crate::vcf_header::open_vcf_text(path)?;
+    let (samples, number) = crate::vcf_header::read_header(&mut *reader, path)?;
 
     let mut snps = Vec::new();
     let mut skipped = VcfSkipped::default();

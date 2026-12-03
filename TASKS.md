@@ -1039,6 +1039,16 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   mutated copies of good files (truncated, wrong counts, swapped columns).
   Each must give the right answer or a clear error: a panic, a hang or a
   silent wrong result fails.
+  *Progress:* `hardening/torture.py` (mutated copies: 0 wrong, 0 panics)
+  found the damaged .geno and VCF GT cases fixed in 6fcbda3.
+  `hardening/real_files.py` (1000G, ClinVar, dbSNP, gnomAD; consumer and
+  clinical single-sample VCFs) found: .vcf.bgz not taken for a VCF; a
+  sites-only VCF and a data line short of samples refused with bare column
+  counts; a VCF's samples listed by reading every genotype (`samples` read
+  it three times more); gzip decompressed on one thread; a packed .geno read
+  as text failing on UTF-8. All fixed (`test_vcf_in_the_wild.py`,
+  `bgzf.rs`). Left: BCF (refused; convert with bcftools), and the chr10
+  BCF/PLINK and gnomAD chrY runs on the VM.
 - [ ] **Q2. Invariance on real data,** no reference tool needed: results
   unchanged when samples or SNPs are shuffled, at any thread count, and
   after a round trip through every convertf format; f4(A,B;C,D) =
