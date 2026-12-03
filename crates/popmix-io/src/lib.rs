@@ -42,6 +42,7 @@ pub mod subset;
 pub mod tgeno;
 pub mod tgeno_stream;
 pub mod vcf;
+mod vcf_alleles;
 pub mod vcf_header;
 pub mod vcf_writer;
 pub mod writers;
@@ -218,21 +219,36 @@ pub use writers::{
     write_ped, write_ped_samples, write_plink, write_tgeno, write_tgeno_samples, SampleGenotypes,
 };
 
-/// Parse the non-empty lines of `content` with `parse(line number from 0,
-/// trimmed line)`, in parallel: the file is cut at line ends into pieces of
-/// about a megabyte, each piece's first line number counted first. The
-/// results are in file order, and the error is the first bad line's.
 /// A text file's contents without the byte-order mark some Windows editors
 /// write at its start, which would otherwise end up in the first sample's
-/// or SNP's name.
+/// or SNP's name. A file not in UTF-8 (a .fam or .ind saved as Latin-1, its
+/// labels accented) is refused at its first line that is not, with how to
+/// convert it.
 pub(crate) fn read_text(path: &std::path::Path) -> Result<String> {
-    let content = std::fs::read_to_string(path).map_err(|e| PopmixError::io(e, path))?;
+    let bytes = std::fs::read(path).map_err(|e| PopmixError::io(e, path))?;
+    let content = String::from_utf8(bytes).map_err(|e| {
+        let valid = e.utf8_error().valid_up_to();
+        let line = 1 + e.as_bytes()[..valid]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count();
+        PopmixError::parse(
+            path,
+            line,
+            "not UTF-8 text (a label in Latin-1 or another encoding?); convert the file \
+             first, with iconv -f latin1 -t utf-8 FILE > NEW for one",
+        )
+    })?;
     Ok(match content.strip_prefix('\u{feff}') {
         Some(rest) => rest.to_string(),
         None => content,
     })
 }
 
+/// Parse the non-empty lines of `content` with `parse(line number from 0,
+/// trimmed line)`, in parallel: the file is cut at line ends into pieces of
+/// about a megabyte, each piece's first line number counted first. The
+/// results are in file order, and the error is the first bad line's.
 pub(crate) fn parse_lines<T: Send>(
     content: &str,
     parse: impl Fn(usize, &str) -> Result<T> + Sync,

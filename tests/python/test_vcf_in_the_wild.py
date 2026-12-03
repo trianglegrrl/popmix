@@ -91,3 +91,52 @@ def test_a_prefix_with_a_vcf_and_plink_files_is_the_plink_set(tmp_path):
     pm.convertf(str(vcf), str(tmp_path / "x"), output_format="plink")
     assert pm.dataset_info(str(tmp_path / "x"))["format"] == "plink"
     assert pm.dataset_info(str(vcf))["format"] == "vcf"
+
+
+GVCF = (
+    "##fileformat=VCFv4.2\n##contig=<ID=chr1>\n"
+    '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+    + COLUMNS + "\tFORMAT\ts0\n"
+    "chr1\t1\t.\tN\t<*>\t0\t.\tEND=999\tGT:GQ\t0/0:1\n"
+    "chr1\t1000\t.\tA\tG,<*>\t30\tPASS\t.\tGT:GQ\t0/1:30\n"
+    "chr1\t1001\t.\tC\t<*>\t0\t.\tEND=1999\tGT:GQ\t0/0:50\n"
+    "chr1\t2000\t.\tT\tC,<NON_REF>\t40\tPASS\t.\tGT:GQ\t1/1:40\n"
+    "chr1\t3000\t.\tG\tA,<*>\t50\tPASS\t.\tGT:GQ\t0/2:50\n"
+    "chr1\t4000\t.\tG\tA,T,<*>\t50\tPASS\t.\tGT:GQ\t1/2:50\n"
+)
+
+
+def test_a_gvcf_s_variant_sites_are_read_past_its_placeholder_allele(tmp_path):
+    # found writing Q1's gVCF shapes: DeepVariant and GATK list every
+    # variant as `G,<*>` (or `G,<NON_REF>`), "this allele or any other", so
+    # each was skipped as multiallelic and a gVCF read as almost no SNPs
+    path = tmp_path / "x.g.vcf"
+    path.write_text(GVCF, encoding="utf-8")
+    with pytest.warns(pm.PopmixWarning) as seen:
+        data = pm.read_vcf(str(path))
+    assert data.n_snps == 3
+    assert [s.position_bp for s in data.snps] == [1000, 2000, 3000]
+    # 0/1, 1/1, and 0/2: a call of the placeholder is no call (3, missing)
+    assert data.to_numpy()[:, 0].tolist() == [1, 2, 3]
+    message = str(seen[0].message)
+    assert "skipped 3 records" in message
+    assert "1 multiallelic" in message
+    assert "2 gVCF reference blocks" in message
+
+
+def test_an_imputation_server_vcf_is_read_by_its_hard_calls(tmp_path):
+    # Minimac4 (Michigan, TOPMed): phased GT beside dosages, chr:pos:ref:alt
+    # IDs, a haploid chrX call
+    path = tmp_path / "chr22.dose.vcf.gz"
+    text = (
+        '##fileformat=VCFv4.1\n##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        + COLUMNS + "\tFORMAT\ts0\ts1\n"
+        "chr22\t16050075\tchr22:16050075:A:G\tA\tG\t.\tPASS\tR2=0.1;IMPUTED\tGT:DS:HDS:GP\t"
+        "0|0:0:0,0:1,0,0\t0|1:1.002:0.001,1.001:0,0.998,0.002\n"
+        "chrX\t2781514\tchrX:2781514:C:T\tC\tT\t.\tPASS\tR2=0.9;TYPED\tGT:DS:HDS:GP\t"
+        "1:1:1:0,1\t0|1:1:0,1:0,1,0\n"
+    )
+    path.write_bytes(gzip.compress(text.encode()))
+    data = pm.read_vcf(str(path))
+    assert [s.id for s in data.snps] == ["chr22:16050075:A:G", "chrX:2781514:C:T"]
+    assert data.to_numpy().tolist() == [[0, 1], [2, 1]]

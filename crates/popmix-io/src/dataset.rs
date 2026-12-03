@@ -81,6 +81,7 @@ pub fn open_vcf(path: impl AsRef<Path>, warn: &mut dyn FnMut(Warning)) -> Result
             path: path.into(),
             multiallelic: skipped.multiallelic,
             not_snp: skipped.not_snp,
+            reference_blocks: skipped.reference_blocks,
         });
     }
     Ok(reader)

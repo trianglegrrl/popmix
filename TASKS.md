@@ -1052,9 +1052,17 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   as VCF and PLINK, gnomAD v3.1.2 chrY, a BCF: all read or refused
   clearly. Found: a prefix with both a .vcf.gz and a .bed took the VCF,
   leaving the PLINK set unreachable; a bare prefix now takes the prefix
-  formats first (a VCF is always reachable by its full path). Left for Q1:
-  imputation-server and DeepVariant gVCF shapes, PLINK sets with duplicate
-  IDs or position 0, non-ASCII labels.
+  formats first (a VCF is always reachable by its full path). Then the
+  remaining shapes: a gVCF's variant sites (`A G,<*>`, `<NON_REF>`) were
+  all skipped as multiallelic, leaving a DeepVariant or GATK gVCF nearly
+  empty; now read past the placeholder, reference blocks counted on their
+  own (`vcf_alleles.rs`). A VCF sample named with a space was written to a
+  .fam/.ind and read back as other samples and populations; now refused
+  before any file is written (`writers/labels.rs`). A Latin-1 .fam/.ind
+  gave a bare UTF-8 error, now its line and `iconv`; position 0 mid-chromosome
+  is named as such. Imputation-server VCFs (Minimac4 `GT:DS:HDS:GP`,
+  `chr:pos:ref:alt` IDs), UTF-8 labels, repeated or `.` SNP IDs and a
+  leading position 0 were already read right (`test_*_in_the_wild.py`).
 - [ ] **Q2. Invariance on real data,** no reference tool needed: results
   unchanged when samples or SNPs are shuffled, at any thread count, and
   after a round trip through every convertf format; f4(A,B;C,D) =

@@ -47,6 +47,7 @@ pub fn write_ancestrymap_rows(
     snps: &[Snp],
     rows: &mut dyn GenotypeRows,
 ) -> Result<()> {
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     write_ancestrymap_geno(
         &format!("{}.ancestrymapgeno", prefix.display()),
@@ -91,6 +92,7 @@ pub fn write_eigenstrat_rows(
     snps: &[Snp],
     rows: &mut dyn GenotypeRows,
 ) -> Result<()> {
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     // .geno, for compatibility
     write_eigenstrat_geno(
@@ -139,6 +141,7 @@ fn write_ped_blocks(
     block: usize,
 ) -> Result<()> {
     use rayon::prelude::*;
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     let path = format!("{}.ped", prefix.display());
     let mut writer = BufWriter::new(File::create(&path).with_path(&path)?);
@@ -286,6 +289,7 @@ pub fn write_packedped_rows(
     snps: &[Snp],
     rows: &mut dyn GenotypeRows,
 ) -> Result<()> {
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     write_plink_bed(
         &format!("{}.bed", prefix.display()),
@@ -336,6 +340,7 @@ pub fn write_packedancestrymap_rows(
     snps: &[Snp],
     rows: &mut dyn GenotypeRows,
 ) -> Result<()> {
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     write_packedancestrymap_geno(&format!("{}.geno", prefix.display()), samples, snps, rows)?;
     write_snp_file(&format!("{}.snp", prefix.display()), snps)?;
@@ -387,6 +392,7 @@ fn write_tgeno_blocks(
     block: usize,
 ) -> Result<()> {
     use rayon::prelude::*;
+    labels::check(samples, snps)?;
     let prefix = prefix.as_ref();
     let path = format!("{}.geno", prefix.display());
     let mut writer = BufWriter::new(File::create(&path).with_path(&path)?);
@@ -604,6 +610,7 @@ fn write_fam_file(path: &str, samples: &[Sample]) -> Result<()> {
     Ok(())
 }
 
+mod labels;
 mod rows;
 use rows::{write_eigenstrat_geno, write_packedancestrymap_geno, write_plink_bed};
 

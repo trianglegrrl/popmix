@@ -417,8 +417,14 @@ pub fn check_sorted(snps: &[Snp]) -> crate::Result<()> {
             })
         } else {
             (snp.position_bp < prev.position_bp).then(|| {
+                let unplaced = if snp.position_bp == 0 {
+                    " (position 0: a SNP with no known position, which goes first on its \
+                     chromosome or is left out)"
+                } else {
+                    ""
+                };
                 format!(
-                    "position {} comes after {} ({})",
+                    "position {} comes after {} ({}){unplaced}",
                     snp.position_bp, prev.position_bp, prev.id
                 )
             })

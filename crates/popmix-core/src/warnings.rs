@@ -21,6 +21,8 @@ pub enum Warning {
         path: PathBuf,
         multiallelic: usize,
         not_snp: usize,
+        /// gVCF reference blocks (named only when there are some).
+        reference_blocks: usize,
     },
     /// Fewer jackknife blocks than [`MIN_BLOCKS`]: standard errors, z and p
     /// from so few are rough (TASKS.md G4).
@@ -248,13 +250,20 @@ impl fmt::Display for Warning {
                 path,
                 multiallelic,
                 not_snp,
-            } => write!(
-                f,
-                "{}: skipped {} records that are not biallelic SNPs ({multiallelic} multiallelic, \
-                 {not_snp} indels or symbolic alleles)",
-                path.display(),
-                multiallelic + not_snp
-            ),
+                reference_blocks,
+            } => {
+                write!(
+                    f,
+                    "{}: skipped {} records that are not biallelic SNPs ({multiallelic} \
+                     multiallelic, {not_snp} indels or symbolic alleles",
+                    path.display(),
+                    multiallelic + not_snp + reference_blocks
+                )?;
+                if *reference_blocks > 0 {
+                    write!(f, ", {reference_blocks} gVCF reference blocks")?;
+                }
+                write!(f, ")")
+            }
             Warning::FewBlocks { blocks } => write!(
                 f,
                 "only {blocks} jackknife blocks: standard errors, z and p-values from fewer than \
@@ -531,11 +540,23 @@ mod tests {
             path: "a.vcf".into(),
             multiallelic: 2,
             not_snp: 3,
+            reference_blocks: 0,
         };
         assert_eq!(
             w.to_string(),
             "a.vcf: skipped 5 records that are not biallelic SNPs (2 multiallelic, 3 indels or \
              symbolic alleles)"
+        );
+        let gvcf = Warning::VcfRecordsSkipped {
+            path: "a.g.vcf".into(),
+            multiallelic: 0,
+            not_snp: 1,
+            reference_blocks: 4,
+        };
+        assert_eq!(
+            gvcf.to_string(),
+            "a.g.vcf: skipped 5 records that are not biallelic SNPs (0 multiallelic, 1 indels or \
+             symbolic alleles, 4 gVCF reference blocks)"
         );
     }
 }

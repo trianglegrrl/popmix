@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use ndarray::Array2;
 
 use crate::streaming::SnpMajor;
+pub use crate::vcf_alleles::VcfSkipped;
+use crate::vcf_alleles::{classify, gt_code, Alleles};
 use popmix_core::{Chromosome, Genotype, GenotypeMatrix, PopmixError, Result, Sample, Snp};
 
 /// Reader for VCF (Variant Call Format) files.
@@ -24,7 +26,9 @@ use popmix_core::{Chromosome, Genotype, GenotypeMatrix, PopmixError, Result, Sam
 /// single-base ALT or none, `.`); other records are skipped and counted
 /// ([`VcfReader::skipped`]), as with PLINK 2's `--snps-only just-acgt
 /// --max-alleles 2`. A site with no ALT is kept, monomorphic, with `.` as
-/// its counted allele, as PLINK 2 and convertf write it.
+/// its counted allele, as PLINK 2 and convertf write it. A gVCF's variant
+/// sites are read past their placeholder allele, and its reference blocks
+/// skipped (`vcf_alleles`).
 pub struct VcfReader {
     path: PathBuf,
     samples: Vec<Sample>,
@@ -33,40 +37,6 @@ pub struct VcfReader {
     /// Every SNP's genotypes, packed as PACKEDANCESTRYMAP packs them
     /// (`samples.len().div_ceil(4)` bytes each).
     records: Vec<u8>,
-}
-
-/// Records a VCF reader skipped, by reason.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct VcfSkipped {
-    /// More than one ALT allele.
-    pub multiallelic: usize,
-    /// An indel or a symbolic allele (not one base each).
-    pub not_snp: usize,
-}
-
-impl VcfSkipped {
-    /// Records skipped in all.
-    pub fn total(&self) -> usize {
-        self.multiallelic + self.not_snp
-    }
-}
-
-/// Why a record is not a biallelic SNP, or None if it is one.
-fn skip_reason(ref_allele: &str, alt: &str) -> Option<fn(&mut VcfSkipped)> {
-    let base = |a: &str| {
-        a.len() == 1
-            && matches!(
-                a.as_bytes()[0].to_ascii_uppercase(),
-                b'A' | b'C' | b'G' | b'T'
-            )
-    };
-    if alt.contains(',') {
-        Some(|k| k.multiallelic += 1)
-    } else if !base(ref_allele) || !(base(alt) || alt == ".") {
-        Some(|k| k.not_snp += 1)
-    } else {
-        None
-    }
 }
 
 impl VcfReader {
@@ -205,38 +175,6 @@ enum Line {
 /// a time in parallel.
 const BATCH_BYTES: usize = 16 << 20;
 
-/// The genotype code (0, 1, 2; 3 missing) of a sample's GT in a biallelic
-/// record, without allocating for the usual `a|b`; None if it is not one:
-/// an allele other than 0, 1 or `.`, more than two alleles, or an empty one.
-/// A call with a missing allele (`./.`, `.`, the half-call `./1`) is
-/// missing; a haploid call is homozygous, as plink2 reads it.
-#[inline]
-fn gt_code(gt: &[u8]) -> Option<u8> {
-    if let [a @ (b'0' | b'1'), b'|' | b'/', b @ (b'0' | b'1')] = gt {
-        return Some((a - b'0') + (b - b'0'));
-    }
-    let mut alleles = gt.split(|&c| c == b'/' || c == b'|');
-    let allele = |a: &[u8]| match a {
-        b"0" => Some(Some(0u8)),
-        b"1" => Some(Some(1u8)),
-        b"." => Some(None),
-        _ => None,
-    };
-    let first = allele(alleles.next()?)?;
-    let second = match alleles.next() {
-        None => None,
-        Some(a) => Some(allele(a)?),
-    };
-    if alleles.next().is_some() {
-        return None;
-    }
-    Some(match (first, second) {
-        (Some(a), None) => 2 * a,
-        (Some(a), Some(Some(b))) => a + b,
-        _ => Genotype::Missing as u8,
-    })
-}
-
 /// Parse data line `number` (1-based, for errors) of a VCF of `n_samples`
 /// samples, packing its genotypes as PACKEDANCESTRYMAP does (the first
 /// sample in a byte's high bits).
@@ -288,9 +226,10 @@ fn parse_line(path: &Path, number: usize, line: &[u8], names: &[Sample]) -> Resu
             ),
         ));
     }
-    if let Some(count) = skip_reason(&ref_allele, &alt) {
-        return Ok(Line::Skipped(count));
-    }
+    let placeholder = match classify(&ref_allele, &alt) {
+        Alleles::Snp { placeholder } => placeholder,
+        Alleles::Skipped(count) => return Ok(Line::Skipped(count)),
+    };
     let gt_idx = fixed[8]
         .split(|&c| c == b':')
         .position(|f| f == b"GT")
@@ -298,7 +237,7 @@ fn parse_line(path: &Path, number: usize, line: &[u8], names: &[Sample]) -> Resu
     let mut record = vec![0u8; n_samples.div_ceil(4)];
     for (s, field) in samples.iter().enumerate() {
         let code = match field.split(|&c| c == b':').nth(gt_idx) {
-            Some(gt) => gt_code(gt).ok_or_else(|| {
+            Some(gt) => gt_code(gt, placeholder).ok_or_else(|| {
                 PopmixError::parse(
                     path,
                     number,
@@ -607,7 +546,8 @@ mod tests {
             reader.skipped(),
             VcfSkipped {
                 multiallelic: 1,
-                not_snp: 3
+                not_snp: 3,
+                reference_blocks: 0,
             }
         );
         let m = reader.read_all().unwrap();
