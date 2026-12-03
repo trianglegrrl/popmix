@@ -1032,7 +1032,7 @@ here under nice with at most 4 jobs. Public data with clear terms only, never
 AADR v62.0 or v66.0; the user's own chachapoya reads (SRR1298755) included.
 Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
 
-- [ ] **Q1. A torture corpus of real files:** VCFs from GATK, DeepVariant,
+- [x] **Q1. A torture corpus of real files:** VCFs from GATK, DeepVariant,
   bcftools and imputation servers (half-calls `./1`, `*` alleles, no GT,
   `chr` prefixes, alt contigs, X/Y/MT, BCF, plain and bgzipped); PLINK sets
   with duplicate IDs or position 0; labels with spaces and non-ASCII; and
@@ -1063,6 +1063,9 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   is named as such. Imputation-server VCFs (Minimac4 `GT:DS:HDS:GP`,
   `chr:pos:ref:alt` IDs), UTF-8 labels, repeated or `.` SNP IDs and a
   leading position 0 were already read right (`test_*_in_the_wild.py`).
+  *Done (1.0.1):* on DeepVariant 1.9's HG002 WGS gVCF (1 GB, 82M reference
+  blocks) popmix reads the same 8,491,499 SNPs as from its VCF, in 9 s:
+  the PLINK sets converted from each are identical, byte for byte.
 - [ ] **Q2. Invariance on real data,** no reference tool needed: results
   unchanged when samples or SNPs are shuffled, at any thread count, and
   after a round trip through every convertf format; f4(A,B;C,D) =

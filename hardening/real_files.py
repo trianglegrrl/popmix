@@ -4,8 +4,8 @@ Usage: python hardening/real_files.py OUT_DIR [--popmix popmix] [--timeout 1800]
 
 Runs each case's commands on public files kept under /references and
 /8tb/1000genomes, or on the VM under ~/data/real (hardening/fetch_real_files.sh):
-1000 Genomes phase 3 VCF, BCF and PLINK, and 30x GRCh38; GIAB HG002;
-gnomAD and ClinVar sites-only VCFs; dbSNP; with 4 threads, under /usr/bin/time, and
+1000 Genomes phase 3 VCF, BCF and PLINK, and 30x GRCh38; GIAB HG002; a
+DeepVariant gVCF; gnomAD and ClinVar sites-only VCFs; dbSNP; with 4 threads, under /usr/bin/time, and
 sorts each run as torture.py does (ok, refused, PANIC, HANG), with its time
 and peak memory. A case whose file is not here is skipped. Writes
 OUT_DIR/report.md and OUT_DIR/results.json.
@@ -45,6 +45,8 @@ CHR10 = CHR10_BED.with_name(P3.format("chr10"))
 PANEL = find("integrated_call_samples_v3.20130502.ALL.panel")
 HIGHCOV22 = find("1kGP_high_coverage_Illumina.chr22.filtered.SNV_INDEL_SV_phased_panel.vcf.gz")
 HG002 = find("HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz")
+DV_GVCF = find("HG002.output.g.vcf.gz")
+DV_VCF = find("HG002.output.vcf.gz")
 CLINVAR = find("clinvar.vcf.gz")
 DBSNP = find("dbsnp_138.b37.vcf.gz")
 GNOMAD_MT = find("gnomad.genomes.v3.1.sites.chrM.vcf.bgz")
@@ -108,6 +110,12 @@ def cases(out: Path) -> dict[str, tuple[list[Path], list[tuple[str, list[str]]]]
             ("info", ["info", str(HG002)]),
             ("samples", ["samples", "-i", str(HG002), "--all-chromosomes"]),
             ("convertf plink", ["convertf", "-i", str(HG002), "-o", str(out / "hg002"), "-of", "plink"]),
+        ]),
+        # the gVCF's SNPs must be its VCF's: cmp dv_vcf.* dv_gvcf.* (identical)
+        "DeepVariant 1.9 HG002 WGS, gVCF and VCF": ([DV_GVCF, DV_VCF], [
+            ("info gVCF", ["info", str(DV_GVCF)]),
+            ("convertf VCF", ["convertf", "-i", str(DV_VCF), "-o", str(out / "dv_vcf"), "-of", "plink"]),
+            ("convertf gVCF", ["convertf", "-i", str(DV_GVCF), "-o", str(out / "dv_gvcf"), "-of", "plink"]),
         ]),
         "ClinVar (sites only)": ([CLINVAR], [
             ("info", ["info", str(CLINVAR)]),
