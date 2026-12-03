@@ -52,3 +52,15 @@ def test_each_reference_tool_is_cited(tool):
 
 def test_the_aadr_release_the_goldens_use_is_cited():
     assert [ref["doi"] for ref in _references("data")] == ["10.7910/DVN/FFIDCW"]
+
+
+CONCEPT_DOI = "10.5281/zenodo.24789451"
+
+
+def test_the_citation_gives_the_zenodo_concept_doi():
+    # the concept DOI resolves to the latest release, archived by Zenodo
+    assert CITATION["doi"] == CONCEPT_DOI
+
+
+def test_the_readme_gives_the_doi():
+    assert f"https://doi.org/{CONCEPT_DOI}" in (ROOT / "README.md").read_text(encoding="utf-8")

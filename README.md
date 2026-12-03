@@ -162,8 +162,10 @@ its original tool in a 1.x release; DEVIATIONS.md lists each such change.
 ## Citation
 
 Please cite popmix as [CITATION.cff](CITATION.cff) gives it (GitHub's "Cite
-this repository" shows it as APA and BibTeX), and the papers of the methods
-you use. popmix reimplements other people's methods, and they deserve the
+this repository" shows it as APA and BibTeX), with its DOI,
+[10.5281/zenodo.24789451](https://doi.org/10.5281/zenodo.24789451) (every
+release; Zenodo also gives each version its own), and the papers of the
+methods you use. popmix reimplements other people's methods, and they deserve the
 credit:
 
 | Analysis | Papers |

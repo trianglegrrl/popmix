@@ -13,6 +13,7 @@ authors:
 license: [MIT, BSD-3-Clause]
 repository-code: "https://github.com/trianglegrrl/popmix"
 version: 1.0.1
+doi: "10.5281/zenodo.24789451"
 keywords:
   - population genetics
   - f-statistics
