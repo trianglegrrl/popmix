@@ -109,16 +109,75 @@ impl F2Options {
         if self.min_maf <= 0.0 && self.max_maf >= 0.5 {
             return true;
         }
-        let (mut alleles, mut total) = (0.0, 0.0);
+        let mut alleles = OnceRounded::default();
+        let mut total = 0.0;
         for (&p, &n) in af.frequencies.row(i).iter().zip(af.counts.row(i)) {
             if n > 0 {
-                alleles += p * f64::from(n);
+                alleles.add(p * f64::from(n));
                 total += f64::from(n);
             }
         }
-        let p = alleles / total;
+        let p = alleles.value() / total;
         let maf = p.min(1.0 - p);
         maf >= self.min_maf && maf <= self.max_maf
+    }
+}
+
+/// A sum of doubles rounded once, at the end, whatever their order: the
+/// pooled allele count admixtools2 filters on (`rowSums(afs * counts)`,
+/// whose long-double sum of the rounded products is exact for these), so
+/// that a SNP whose MAF lies on `minmaf` or `maxmaf` falls on the same side
+/// in both. Each term is held exactly as a multiple of 2^-64 in an i128; a
+/// term that cannot be (none of these can't: they are at least 0.5 and far
+/// below 2^60) falls back to an ordinary sum.
+#[derive(Default)]
+struct OnceRounded {
+    exact: i128,
+    fallback: Option<f64>,
+}
+
+impl OnceRounded {
+    const SCALE: i32 = 64;
+
+    fn add(&mut self, x: f64) {
+        if let Some(sum) = self.fallback.as_mut() {
+            *sum += x;
+            return;
+        }
+        match Self::fixed(x).and_then(|v| self.exact.checked_add(v)) {
+            Some(sum) => self.exact = sum,
+            None => self.fallback = Some(self.value() + x),
+        }
+    }
+
+    /// `x` as an exact multiple of 2^-SCALE, if it is one that fits.
+    fn fixed(x: f64) -> Option<i128> {
+        if x == 0.0 {
+            return Some(0);
+        }
+        if !x.is_finite() || x < 0.0 {
+            return None;
+        }
+        let bits = x.to_bits();
+        let exponent = ((bits >> 52) & 0x7ff) as i32;
+        let (mantissa, exponent) = if exponent == 0 {
+            (bits & ((1 << 52) - 1), -1074)
+        } else {
+            ((bits & ((1 << 52) - 1)) | (1 << 52), exponent - 1075)
+        };
+        let shift = exponent + Self::SCALE;
+        if shift >= 0 {
+            (shift <= 72).then(|| i128::from(mantissa) << shift)
+        } else {
+            let drop = (-shift) as u32;
+            (drop < 64 && mantissa.trailing_zeros() >= drop).then(|| i128::from(mantissa >> drop))
+        }
+    }
+
+    fn value(&self) -> f64 {
+        // i128 to f64 rounds to nearest; scaling by a power of two is exact
+        self.fallback
+            .unwrap_or_else(|| self.exact as f64 * 2f64.powi(-Self::SCALE))
     }
 }
 
@@ -224,6 +283,45 @@ mod tests {
             ..F2Options::default()
         };
         assert_eq!(kept(opts), vec![0, 3]);
+    }
+
+    /// rs783507 in four AADR populations (Q3 sweep): 29 + 2 + 7 + 11.5 of
+    /// 110 alleles, a MAF of exactly 0.45 that the rounded products put a
+    /// hair above. admixtools2 sums them in long double, rounding once
+    /// (`rowSums`), and drops it at maxmaf 0.45; a sum in doubles, one
+    /// population at a time, kept it, or not, by the populations' order.
+    fn on_the_boundary(order: [usize; 4]) -> AlleleFrequencies {
+        let alleles = [29.0, 2.0, 7.0, 11.5];
+        let counts = [54u32, 6, 9, 41];
+        let freqs: Vec<f64> = order
+            .iter()
+            .map(|&k| alleles[k] / f64::from(counts[k]))
+            .collect();
+        let snp = Snp::new("rs783507", Chromosome::Autosome(1), 1, 0.0, 'A', 'G');
+        AlleleFrequencies::new(
+            ndarray::Array2::from_shape_vec((1, 4), freqs).unwrap(),
+            ndarray::Array2::from_shape_vec((1, 4), order.iter().map(|&k| counts[k]).collect())
+                .unwrap(),
+            ["A", "B", "C", "D"].map(PopulationId::from).to_vec(),
+            vec![snp],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_maf_on_the_bound_is_rounded_once_as_admixtools2_rounds_it() {
+        let opts = F2Options {
+            max_maf: 0.45,
+            poly_only: false,
+            ..F2Options::default()
+        };
+        for order in [[0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]] {
+            assert_eq!(
+                kept_snps(&on_the_boundary(order), &opts, false),
+                Vec::<usize>::new(),
+                "{order:?}"
+            );
+        }
     }
 
     #[test]

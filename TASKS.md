@@ -1085,6 +1085,17 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   admixtools2, smartpca, plink2, DATES, ADMIXTURE, compared at the CLAUDE.md
   tolerances; thousands of cases, every disagreement logged. f-statistics,
   then qpAdm/qpGraph, then PCA and KING, then DATES, ROLLOFF, ADMIXTURE.
+  *f-statistics done:* `hardening/sweep_pool.py` (60 AADR v66.p1
+  populations, 30 modern and 30 ancient, written by AdmixTools convertf),
+  `sweep_fstats.py`/`.R`: 200 random configurations (4-7 populations, every
+  extraction filter), 26,852 statistics (every f2 block, f2, f3, f4, FST)
+  against admixtools2 2.0.10. Found: a SNP whose MAF lies exactly on
+  minmaf/maxmaf fell on the other side of the bound (admixtools2 rounds a
+  long-double sum once; popmix summed doubles in population order; now
+  exact and rounded once); admixtools2's FST of a pair depends on the
+  other populations (ADMIXTOOLS2-0010; popmix's own per pair, compat
+  reproduces it). Left: 2 f2 blocks near 0 that differ by 2e-15
+  (cancellation, 1e-13 of the terms).
 - [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
   transitions only, blocks with no data for a population (singular qpAdm
   covariance, qpGraph that never converges, DATES on a sparse chromosome);

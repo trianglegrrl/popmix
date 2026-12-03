@@ -23,6 +23,12 @@ pub struct Admixtools2Compat {
     /// zero-bound kink. Corrected: the best start's weights are polished by
     /// a line search on each weight (`qpgraph::polish`).
     pub qpgraph_stall_at_kink: bool,
+    /// ADMIXTOOLS2-0010. `fst()` given several populations leaves out of
+    /// every pair's jackknife each block in which any pair's FST is
+    /// undefined, so a pair's FST depends on the other populations.
+    /// Corrected: a pair leaves out only its own undefined blocks, as
+    /// admixtools2 does for a pair read alone.
+    pub fst_joint_blocks: bool,
 }
 
 impl Admixtools2Compat {
@@ -30,11 +36,13 @@ impl Admixtools2Compat {
     pub const CORRECTED: Admixtools2Compat = Admixtools2Compat {
         popdrop_sibling_path: false,
         qpgraph_stall_at_kink: false,
+        fst_joint_blocks: false,
     };
 
     /// Reproduce admixtools2 2.0.10 exactly.
     pub const V2_0_10: Admixtools2Compat = Admixtools2Compat {
         popdrop_sibling_path: true,
         qpgraph_stall_at_kink: true,
+        fst_joint_blocks: true,
     };
 }

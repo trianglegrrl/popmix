@@ -161,6 +161,19 @@ impl F2Blocks {
     /// * `pop_a` - First population
     /// * `pop_b` - Second population
     pub fn fst(&self, pop_a: &str, pop_b: &str) -> Option<FstResult> {
+        self.fst_with(pop_a, pop_b, crate::Admixtools2Compat::CORRECTED)
+    }
+
+    /// [`F2Blocks::fst`], or with `compat.fst_joint_blocks`, admixtools2's
+    /// FST given all of these blocks' populations: a block in which any
+    /// pair's FST is undefined is left out for every pair
+    /// (DEVIATIONS.md ADMIXTOOLS2-0010).
+    pub fn fst_with(
+        &self,
+        pop_a: &str,
+        pop_b: &str,
+        compat: crate::Admixtools2Compat,
+    ) -> Option<FstResult> {
         let idx_a = self.pop_index(pop_a)?;
         let idx_b = self.pop_index(pop_b)?;
 
@@ -183,7 +196,21 @@ impl F2Blocks {
         // admixtools2 fst(): weighted block jackknife of per-block FST on its
         // own SNP set and blocks
         if let Some(fst_blocks) = &self.fst {
-            let values = fst_blocks.block_values(pair_idx);
+            let mut values = fst_blocks.block_values(pair_idx);
+            if compat.fst_joint_blocks {
+                // pairs of two populations: a population with itself is
+                // 0/0 in a block where it is monomorphic
+                let n = self.populations.len();
+                let pairs: Vec<Vec<f64>> = (0..n)
+                    .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                    .map(|(i, j)| fst_blocks.block_values(self.pair_index(i, j)))
+                    .collect();
+                for (k, v) in values.iter_mut().enumerate() {
+                    if pairs.iter().any(|p| !p[k].is_finite()) {
+                        *v = f64::NAN;
+                    }
+                }
+            }
             let lengths: Vec<f64> = fst_blocks.block_lengths.iter().map(|&l| l as f64).collect();
             let (estimate, std_err) = block_jackknife(&values, &lengths)?;
             let n_snps = values

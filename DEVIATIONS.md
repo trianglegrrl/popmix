@@ -20,6 +20,7 @@ rules for adding one.
 | ADMIXTOOLS2-0004 | `write_dot()` renames nodes on edges (removes "." and "-") but declares them unrenamed | Quoted names, unchanged | `compat="admixtools2-2.0.10"` (`write_dot`); `qpgraph --dot ... --compat admixtools2-2.0.10` |
 | ADMIXTOOLS2-0006 | PLINK files with chromosome codes X and Y stop with an error (`auto_only = TRUE`) | Reads them; X and Y are not autosomes | nothing to reproduce |
 | ADMIXTOOLS2-0007 | A sample with no heterozygous call among the first 1,000 SNPs is pseudo-haploid, which catches diploid genomes | Pseudo-haploid only with no heterozygous call at any SNP | `pseudohaploid="admixtools2"` (`--pseudohaploid admixtools2`) |
+| ADMIXTOOLS2-0010 | `fst()` given several populations leaves out of every pair each block in which any pair's FST is undefined, so a pair's FST depends on the others | A pair leaves out only its own undefined blocks | `F2Blocks.fst(..., compat="admixtools2-2.0.10")` |
 | ADMIXTOOLS2-0009 | qpGraph's L-BFGS-B stops short of a minimum where a drift edge reaches 0 (a kink in the score) | The best start's weights polished by a line search on each weight | `compat="admixtools2-2.0.10"` (`qpgraph`, `find_graphs`); `qpgraph --compat admixtools2-2.0.10` |
 | ADMIXTOOLS2-0008 | A statistic with no standard error gets a z anyway: rounding noise for f4(A, A; B, C), Inf from `compare_fits` | Exactly 0 where it is 0 by construction; z and p NaN when the SE is 0 | nothing to reproduce (rounding noise) |
 | EIGENSOFT-0001 | smartpca reports the Tracy-Widom density as the p-value beyond its table | The tail | `compat="eigensoft-7.2.1"` |
@@ -405,8 +406,51 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   (parity under compat, never worse by default),
   `tests/python/test_cli_consistency.py` (`--compat` on the CLI).
 
+### ADMIXTOOLS2-0010: a pair's FST depends on the other populations
+
+- **admixtools2:** `fst(prefix, pop1 = pops)` on genotypes, and `fst(dir,
+  pop1 = pops)` on an f2 directory read with every population (the two
+  are equal to the last bit), leave out of every pair's jackknife each FST
+  block in which any pair's FST is undefined: no SNP in the block where
+  both of that pair's populations have two or more alleles, as happens
+  with ancient pseudo-haploid samples, transversions only, small blocks or
+  `maxmiss` > 0. The same pair read alone (`fst(dir, pop1 = a, pop2 = b)`)
+  leaves out only its own. Found by the Q3 sweep
+  (`hardening/sweep_fstats.py`): on AADR v66.p1, FST(ASW.DG,
+  France_EN_MN.AG) is 0.118601 given seven populations and 0.1186083 alone;
+  FST(Argentina_StraitofMagellan_100BP_Selknam.SG,
+  Germany_KonigsbrunnObereKreuzstrasseBaugebiet110_EBA.SG) 0.148 given six
+  and 0.2116 on that pair's own blocks.
+- **popmix:** a pair leaves out only the blocks in which its own FST is
+  undefined, so FST(A, B) is the same whatever other populations were
+  extracted with them; it equals admixtools2's FST of the pair read alone
+  (to 2.6e-12 in the sweep's cases). `F2Blocks.fst(a, b,
+  compat="admixtools2-2.0.10")` (Rust `F2Blocks::fst_with` with
+  `Admixtools2Compat::fst_joint_blocks`) reproduces the joint behaviour.
+  There is no `fst` CLI command.
+- **Impact:** FST only, and only when some block is undefined for some
+  pair. In the sweep's 200 random configurations of 4 to 7 AADR
+  populations (half ancient), 151 had such pairs: the median relative
+  change was 9e-5, the largest several-fold.
+- **Tests:** `tests/golden/test_fst_joint_admixtools2.py` (compat equals
+  admixtools2 given every population; the default equals admixtools2's
+  pair read alone, the oracle; `generate_fst_joint.R`); Rust
+  `f2_blocks::tests::compat_drops_a_block_undefined_for_any_pair_from_every_pair`
+  (isolation: only pairs whose own blocks are all defined change).
+
 ### Matched, not corrected
 
+- **A SNP whose MAF lies on `minmaf` or `maxmaf` is kept or dropped as
+  admixtools2's rounding puts it.** admixtools2 pools the alleles as
+  `rowSums(afs * counts) / rowSums(counts)` (its kept SNPs equal this
+  exactly, checked on two sweep cases of 845,719 and 1,066,601 SNPs): the
+  products are rounded doubles, summed in long double and rounded once.
+  A MAF of exactly 0.45 (rs783507: 49.5 of 110 alleles) can come out
+  0.45 + 5.6e-17 and be dropped at `maxmaf = 0.45`. popmix sums the same
+  products exactly and rounds once (`snp_filter.rs`, `OnceRounded`), so it
+  agrees whatever the populations' order; summing in doubles one
+  population at a time had kept 1 to 4 such SNPs more in 2 of 200 sweep
+  cases. Test: `snp_filter::tests::a_maf_on_the_bound_is_rounded_once_as_admixtools2_rounds_it`.
 - **`keepsnps` overrides every other SNP filter.** As its documentation says
   ("Overrides other SNP filtering options"), admixtools2's `extract_f2`
   keeps every listed SNP whatever `maxmiss`, `minmaf`, `maxmaf`,

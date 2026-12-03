@@ -402,19 +402,28 @@ impl PyF2Blocks {
     /// pop_a, pop_b
     ///     The two populations.
     ///
+    /// compat : str, optional
+    ///     ``"admixtools2-2.0.10"`` to reproduce admixtools2 ``fst()`` given
+    ///     all of these blocks' populations, which leaves out of every pair
+    ///     each block in which any pair's FST is undefined (DEVIATIONS.md
+    ///     ADMIXTOOLS2-0010). By default a pair leaves out only its own.
+    ///
     /// Returns
     /// -------
     /// dict or None
     ///     ``est``, ``se`` and ``n_snps``, or None if no block has data.
+    #[pyo3(signature = (pop_a, pop_b, *, compat = None))]
     fn fst<'py>(
         &self,
         py: Python<'py>,
         pop_a: &str,
         pop_b: &str,
+        compat: Option<&str>,
     ) -> PyResult<Option<Bound<'py, PyDict>>> {
         require_populations(&self.inner, &[pop_a, pop_b])?;
+        let compat = crate::qpadm::admixtools2_compat(compat)?;
         self.inner
-            .fst(pop_a, pop_b)
+            .fst_with(pop_a, pop_b, compat)
             .map(|r| {
                 let d = PyDict::new(py);
                 d.set_item("est", r.estimate)?;

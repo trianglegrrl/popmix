@@ -1,0 +1,199 @@
+{
+  "admixtools_version": "2.0.10",
+  "pops": ["Russia_Samara_EBA_Yamnaya.AG", "Czechia_EBA_CordedWare.AG", "England_MIA.AG", "France_Yonne_N.AG", "Russia_EBA_Kalmykia_Yamnaya.SG", "Mbuti.DG"],
+  "params": {
+    "blgsize": 0.02,
+    "maxmiss": 0.5,
+    "minmaf": 0,
+    "maxmaf": 0.5,
+    "transitions": false,
+    "transversions": true,
+    "auto_only": true,
+    "adjust_pseudohaploid": true,
+    "poly_only": "f2"
+  },
+  "joint": [
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "England_MIA.AG",
+      "est": 0.0060901930446062152,
+      "se": 0.0003806310751739996
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.043494255811796403,
+      "se": 0.00052909734201439539
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.21866963656663885,
+      "se": 0.0012938695798987852
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.0068044848753253716,
+      "se": 0.0025397082098311059
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.031246963561797351,
+      "se": 0.00042184475934134815
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.22034951479126114,
+      "se": 0.0012783442616316103
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.017608155112518432,
+      "se": 0.0025235549073584058
+    },
+    {
+      "pop1": "France_Yonne_N.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.23991485540382521,
+      "se": 0.001342286434606413
+    },
+    {
+      "pop1": "France_Yonne_N.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.059435466367981624,
+      "se": 0.0027171169007436748
+    },
+    {
+      "pop1": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "pop2": "Mbuti.DG",
+      "est": 0.21975999018944176,
+      "se": 0.0029559330343132953
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Czechia_EBA_CordedWare.AG",
+      "est": 0.0077319022174917465,
+      "se": 0.00046370840573757837
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "England_MIA.AG",
+      "est": 0.017829381380412075,
+      "se": 0.00047582001328443666
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.06356327075790219,
+      "se": 0.0006886129025436053
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.22589160510755224,
+      "se": 0.0013770296786068869
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.0044704202725879142,
+      "se": 0.0025939268456682176
+    }
+  ],
+  "one_pair": [
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "England_MIA.AG",
+      "est": 0.0060904603035327716,
+      "se": 0.00038041271375453671
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.043492893791447357,
+      "se": 0.0005289838195331073
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.21866857611631721,
+      "se": 0.0012931094647744667
+    },
+    {
+      "pop1": "Czechia_EBA_CordedWare.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.0068044848753253716,
+      "se": 0.0025397082098311059
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.031246486357987605,
+      "se": 0.00042172423805914044
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.220352897649952,
+      "se": 0.001277734509427266
+    },
+    {
+      "pop1": "England_MIA.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.017608155112518432,
+      "se": 0.0025235549073584058
+    },
+    {
+      "pop1": "France_Yonne_N.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.23991477651197446,
+      "se": 0.0013414971267431972
+    },
+    {
+      "pop1": "France_Yonne_N.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.059435466367981624,
+      "se": 0.0027171169007436748
+    },
+    {
+      "pop1": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "pop2": "Mbuti.DG",
+      "est": 0.21975999018944176,
+      "se": 0.0029559330343132953
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Czechia_EBA_CordedWare.AG",
+      "est": 0.0077315518698667946,
+      "se": 0.00046345089923578692
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "England_MIA.AG",
+      "est": 0.017828277810085193,
+      "se": 0.00047556071917563515
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "France_Yonne_N.AG",
+      "est": 0.063562491027095852,
+      "se": 0.00068841618778076171
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Mbuti.DG",
+      "est": 0.22589460829557706,
+      "se": 0.0013763265208811199
+    },
+    {
+      "pop1": "Russia_Samara_EBA_Yamnaya.AG",
+      "pop2": "Russia_EBA_Kalmykia_Yamnaya.SG",
+      "est": 0.0044704202725879142,
+      "se": 0.0025939268456682176
+    }
+  ]
+}

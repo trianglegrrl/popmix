@@ -744,3 +744,55 @@ fn test_jackknife_std_err() {
         // May still be 0 if all blocks have identical estimates
     }
 }
+
+#[test]
+fn compat_drops_a_block_undefined_for_any_pair_from_every_pair() {
+    // ADMIXTOOLS2-0010. Block 0: PopA has one allele, so FST of PopA's
+    // pairs is undefined there; blocks 1 to 3 define every pair of two
+    // populations. In block 3 PopB is monomorphic, so FST(B, B) is 0/0:
+    // a population with itself is not a pair, and leaves block 3 in.
+    let rows = [
+        (0.00, [(1.0, 1), (0.5, 10), (0.3, 10)]),
+        (0.01, [(0.0, 1), (0.6, 10), (0.2, 10)]),
+        (0.10, [(0.2, 10), (0.6, 10), (0.4, 10)]),
+        (0.11, [(0.3, 10), (0.7, 10), (0.6, 10)]),
+        (0.20, [(0.5, 10), (0.1, 10), (0.9, 10)]),
+        (0.21, [(0.4, 10), (0.2, 10), (0.7, 10)]),
+        (0.30, [(0.5, 10), (0.0, 10), (0.4, 10)]),
+        (0.31, [(0.6, 10), (0.0, 10), (0.7, 10)]),
+    ];
+    let f2 = F2Blocks::from_allele_frequencies(&af_from(&rows), &BlockDefinition::new(0.05));
+    let joint = crate::Admixtools2Compat::V2_0_10;
+    let fst = f2.fst.as_ref().unwrap();
+    assert_eq!(fst.block_lengths, vec![2, 2, 2, 2]);
+    assert!(!fst.block_values(f2.pair_index(1, 1))[3].is_finite());
+    let bc = fst.block_values(f2.pair_index(1, 2));
+    assert!(bc.iter().all(|v| v.is_finite()));
+
+    // B-C: every block by default; blocks 1 to 3 under compat
+    let corrected = f2.fst("PopB", "PopC").unwrap();
+    assert_eq!(corrected.n_snps, 8);
+    let compat = f2.fst_with("PopB", "PopC", joint).unwrap();
+    assert_eq!(compat.n_snps, 6);
+    let (estimate, std_err) =
+        crate::fstats::jackknife::block_jackknife(&[bc[1], bc[2], bc[3]], &[2.0, 2.0, 2.0])
+            .unwrap();
+    assert_relative_eq!(compat.estimate, estimate, max_relative = 1e-12);
+    assert_relative_eq!(compat.std_err, std_err, max_relative = 1e-12);
+    assert!((corrected.estimate - compat.estimate).abs() > 1e-6);
+
+    // A-B: its undefined block is out either way, so nothing changes
+    let (a, b) = (
+        f2.fst("PopA", "PopB").unwrap(),
+        f2.fst_with("PopA", "PopB", joint).unwrap(),
+    );
+    assert_eq!((a.estimate, a.n_snps), (b.estimate, b.n_snps));
+    // and the default is the corrected behaviour
+    let c = f2
+        .fst_with("PopB", "PopC", crate::Admixtools2Compat::CORRECTED)
+        .unwrap();
+    assert_eq!(
+        (c.estimate, c.n_snps),
+        (corrected.estimate, corrected.n_snps)
+    );
+}

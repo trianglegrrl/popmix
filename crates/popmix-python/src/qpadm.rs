@@ -351,13 +351,13 @@ pub(crate) fn wave_result(
     }
 }
 
-/// Parse a qpAdm `compat` argument.
+/// Parse an admixtools2 `compat` argument (qpAdm, qpGraph, FST).
 pub(crate) fn admixtools2_compat(compat: Option<&str>) -> PyResult<popmix_core::Admixtools2Compat> {
     match compat {
         None => Ok(popmix_core::Admixtools2Compat::CORRECTED),
         Some("admixtools2-2.0.10") => Ok(popmix_core::Admixtools2Compat::V2_0_10),
         Some(other) => Err(input_error(format!(
-            "unknown compat {other:?} for qpadm; expected None or \"admixtools2-2.0.10\""
+            "unknown compat {other:?}; expected None or \"admixtools2-2.0.10\""
         ))),
     }
 }
