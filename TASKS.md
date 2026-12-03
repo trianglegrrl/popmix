@@ -1105,6 +1105,14 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   3e-14 (218; ADMIXTOOLS2-0008); p below 1e-300, 0 against R's
   subnormals (9); degenerate models with weights or SEs above 10 (24).
   popmix's own graph fits never score worse than admixtools2's.
+  *PCA and KING done:* `hardening/sweep_pca.py`: 40 random
+  configurations (3-6 PCA populations, 0-3 projected ancient ones,
+  numoutevec, outlier rounds, lsqproject) against smartpca 7.2.1 at full
+  precision: SNPs, outliers, every eigenvalue, coordinate and Tracy-Widom
+  statistic agree. `sweep_king.py`: 40 random sets, 41,694 pairs, against
+  PLINK 2 `--make-king-table`: every count and kinship agree; PLINK 2 gives
+  10 pairs of ancient samples one SNP more among other samples than on
+  their own (DEVIATIONS.md, PLINK 2, not reproduced).
 - [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
   transitions only, blocks with no data for a population (singular qpAdm
   covariance, qpGraph that never converges, DATES on a sparse chromosome);

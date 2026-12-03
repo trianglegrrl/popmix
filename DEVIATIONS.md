@@ -693,6 +693,19 @@ Checked against PLINK v2.0.0-a.7LM (31 Dec 2025).
   gives minus infinity, as in PLINK 2. popmix matches; READ-style kinship is
   the estimator for such samples.
 
+### Differences, not reproduced
+
+- **A pair's NSNP can depend on the other samples.** The Q3 sweep
+  (`hardening/sweep_king.py`, PLINK v2.0.0-a.6.9LM, 40 random sets of AADR
+  v66.p1 populations, 41,694 pairs) found 10 pairs, all of ancient
+  samples, whose `NSNP` PLINK 2 gives one higher than popmix when other
+  samples are in the run: I8216.AG and I2654.AG share 24,871 SNPs among 72
+  samples and 24,870 when PLINK 2 is run on the two alone (`--keep`), as
+  popmix counts them, from the same .bed. Every other count and the
+  kinship agree exactly. Not reproduced: a pair's count of SNPs called in
+  both is a property of the pair. The sweep checks each such pair against
+  PLINK 2 run on it alone.
+
 ## READv2 (READ-style kinship)
 
 `ReadCompat` in `crates/popmix-core/src/kinship/read.rs` (specified in
