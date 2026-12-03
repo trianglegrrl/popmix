@@ -5,6 +5,7 @@
 only. Any other ref (a branch, run by hand) builds the version as it is.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github/scripts/set-version.py"
+# the version the files hold now, and one past it
+VERSION = re.search(r'(?m)^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8")).group(1)
+NEXT = ".".join([*VERSION.split(".")[:2], str(int(VERSION.split(".")[2]) + 1)])
 FILES = ["Cargo.toml", "pyproject.toml", "crates/popmix-python/Cargo.toml", "crates/popmix-io/Cargo.toml"]
 
 
@@ -28,7 +32,7 @@ def run(ref: str, root: Path) -> subprocess.CompletedProcess:
 
 def test_a_final_tag_matching_the_version_changes_nothing(tmp_path):
     root = copy(tmp_path)
-    assert run("v1.0.0", root).returncode == 0
+    assert run(f"v{VERSION}", root).returncode == 0
     assert [(root / f).read_text(encoding="utf-8") for f in FILES] == [(ROOT / f).read_text(encoding="utf-8") for f in FILES]
 
 
@@ -40,34 +44,34 @@ def test_a_branch_changes_nothing(tmp_path):
 
 def test_a_test_tag_sets_the_python_version(tmp_path):
     root = copy(tmp_path)
-    run("v1.0.0rc1", root)
-    assert 'version = "1.0.0rc1"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+    run(f"v{VERSION}rc1", root)
+    assert f'version = "{VERSION}rc1"' in (root / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def test_a_test_tag_sets_the_workspace_version(tmp_path):
     root = copy(tmp_path)
-    run("v1.0.0rc1", root)
-    assert 'version = "1.0.0-rc.1"' in (root / "Cargo.toml").read_text(encoding="utf-8")
+    run(f"v{VERSION}rc1", root)
+    assert f'version = "{VERSION}-rc.1"' in (root / "Cargo.toml").read_text(encoding="utf-8")
 
 
 def test_a_test_tag_moves_the_pinned_path_dependencies(tmp_path):
     root = copy(tmp_path)
-    run("v1.0.0rc2", root)
+    run(f"v{VERSION}rc2", root)
     for name in ("crates/popmix-python/Cargo.toml", "crates/popmix-io/Cargo.toml"):
         text = (root / name).read_text(encoding="utf-8")
-        assert 'version = "=1.0.0-rc.2"' in text, name
-        assert 'version = "=1.0.0"' not in text, name
+        assert f'version = "={VERSION}-rc.2"' in text, name
+        assert f'version = "={VERSION}"' not in text, name
 
 
 def test_a_tag_for_another_version_is_refused(tmp_path):
-    out = run("v1.0.1", copy(tmp_path))
+    out = run(f"v{NEXT}", copy(tmp_path))
     assert out.returncode != 0
-    assert "1.0.0" in out.stderr
+    assert VERSION in out.stderr
 
 
 def test_a_tag_of_another_shape_is_refused(tmp_path):
-    assert run("v1.0.0-beta", copy(tmp_path)).returncode != 0
+    assert run(f"v{VERSION}-beta", copy(tmp_path)).returncode != 0
 
 
 def test_prints_the_python_version_it_builds(tmp_path):
-    assert run("v1.0.0rc3", copy(tmp_path)).stdout.strip() == "1.0.0rc3"
+    assert run(f"v{VERSION}rc3", copy(tmp_path)).stdout.strip() == f"{VERSION}rc3"

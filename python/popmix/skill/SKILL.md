@@ -5,7 +5,7 @@ description: Population-genetics analyses of genotype data with popmix, from the
 
 # popmix
 
-This skill documents popmix 1.0.0.
+This skill documents popmix 1.0.1.
 
 popmix is an MIT-licensed reimplementation, in Rust with a Python package and
 a `popmix` command line, of the standard tools for ancient and present-day

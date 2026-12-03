@@ -1131,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "popmix-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "approx",
  "criterion",
@@ -1151,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "popmix-io"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "flate2",
  "memmap2",
@@ -1165,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "popmix-python"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ndarray",
  "numpy",
