@@ -1047,8 +1047,14 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   counts; a VCF's samples listed by reading every genotype (`samples` read
   it three times more); gzip decompressed on one thread; a packed .geno read
   as text failing on UTF-8. All fixed (`test_vcf_in_the_wild.py`,
-  `bgzf.rs`). Left: BCF (refused; convert with bcftools), and the chr10
-  BCF/PLINK and gnomAD chrY runs on the VM.
+  `bgzf.rs`). On the VM (`hardening/fetch_real_files.sh`): 1000G 30x
+  GRCh38 chr22 (`chr` names, multiallelic, SVs), GIAB HG002 v4.2.1, chr10
+  as VCF and PLINK, gnomAD v3.1.2 chrY, a BCF: all read or refused
+  clearly. Found: a prefix with both a .vcf.gz and a .bed took the VCF,
+  leaving the PLINK set unreachable; a bare prefix now takes the prefix
+  formats first (a VCF is always reachable by its full path). Left for Q1:
+  imputation-server and DeepVariant gVCF shapes, PLINK sets with duplicate
+  IDs or position 0, non-ASCII labels.
 - [ ] **Q2. Invariance on real data,** no reference tool needed: results
   unchanged when samples or SNPs are shuffled, at any thread count, and
   after a round trip through every convertf format; f4(A,B;C,D) =

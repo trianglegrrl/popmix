@@ -66,7 +66,7 @@ Popmix reads 7 genotype file formats. Most formats use a **prefix** convention w
 
 ### VCF (Variant Call Format)
 
-Standard format from variant callers. Supports both plain text (`.vcf`) and gzip-compressed (`.vcf.gz`) files.
+Standard format from variant callers: plain text (`.vcf`), or compressed (`.vcf.gz`, `.vcf.bgz`; BGZF is decompressed on several threads). BCF is not read: convert it with `bcftools view -Oz -o out.vcf.gz in.bcf`. A sites-only VCF (no sample columns) holds no genotypes and is refused.
 
 ```bash
 # VCF uses full path (with extension)
@@ -136,7 +136,8 @@ rs5678  Sample1  -1
 ### Auto-Detection
 
 Popmix auto-detects the format from file extensions:
-- `.vcf` or `.vcf.gz` → VCF (use full path)
+- `.vcf`, `.vcf.gz` or `.vcf.bgz` → VCF (give its full path; a bare prefix
+  finds it only when no PLINK, PED or EIGENSTRAT file shares that prefix)
 - `.bed` present → PLINK
 - `.ped` present → PED
 - `.ancestrymapgeno` present → ANCESTRYMAP

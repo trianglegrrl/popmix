@@ -81,3 +81,13 @@ def test_a_format_popmix_does_not_read_is_named_with_its_conversion(tmp_path, na
         with pytest.raises(FileNotFoundError, match="No genotype files found") as err:
             pm.dataset_info(str(given))
         assert hint in str(err.value), given
+
+
+def test_a_prefix_with_a_vcf_and_plink_files_is_the_plink_set(tmp_path):
+    # found on 1000 Genomes chr10, its .vcf.gz beside plink2's .bed of it: a
+    # bare prefix took the VCF, leaving the PLINK set unreachable
+    vcf = tmp_path / "x.vcf.gz"
+    vcf.write_bytes(gzip.compress(vcf_text().encode()))
+    pm.convertf(str(vcf), str(tmp_path / "x"), output_format="plink")
+    assert pm.dataset_info(str(tmp_path / "x"))["format"] == "plink"
+    assert pm.dataset_info(str(vcf))["format"] == "vcf"

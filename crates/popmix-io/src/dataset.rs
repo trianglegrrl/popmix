@@ -12,12 +12,21 @@ use crate::{
     GenoFormat, PackedAncestryMapReader, PedReader, PlinkReader, SnpMajor, VcfReader,
 };
 
-/// The VCF file of `prefix`: the path itself, or with .vcf.gz, .vcf.bgz
-/// or .vcf added.
+/// The VCF file of `prefix`: the path itself when it names a VCF, or the
+/// prefix with .vcf.gz, .vcf.bgz or .vcf added when no file of a prefix
+/// format (.bed, .geno, .ped, .ancestrymapgeno) is there too: a VCF can
+/// always be given by its full path, a PLINK or EIGENSTRAT set only by its
+/// prefix.
 pub fn vcf_path(prefix: impl AsRef<Path>) -> Option<PathBuf> {
     let prefix = prefix.as_ref();
     if crate::vcf_header::is_vcf_name(prefix) && prefix.exists() {
         return Some(prefix.to_path_buf());
+    }
+    if [".bed", ".geno", ".ped", ".ancestrymapgeno"]
+        .iter()
+        .any(|e| with_suffix(prefix, e).exists())
+    {
+        return None;
     }
     crate::vcf_header::VCF_EXTENSIONS
         .iter()
