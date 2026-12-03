@@ -1,0 +1,27 @@
+{
+  "upload_type": "software",
+  "title": "popmix",
+  "description": "Population genetics in Rust and Python: f-statistics, qpAdm and qpWave, smartpca, DATES, ROLLOFF, ADMIXTURE, KING and READ kinship, and site frequency spectra.",
+  "creators": [
+    {
+      "name": "Hardie, Alaina",
+      "orcid": "0000-0002-1194-8003"
+    }
+  ],
+  "license": "mit",
+  "keywords": [
+    "population genetics",
+    "f-statistics",
+    "admixture",
+    "qpAdm",
+    "ancient DNA"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/trianglegrrl/popmix",
+      "relation": "isSupplementTo",
+      "resource_type": "software",
+      "scheme": "url"
+    }
+  ]
+}
