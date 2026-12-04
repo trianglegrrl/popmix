@@ -184,6 +184,38 @@ rules for adding one.
   doesn't change results. It is fixed in the reference build
   (`tests/golden/dates/dates_numbins_fix.patch`), not reproduced.
 
+### Differences in the optimizer, not deviations
+
+DATES fits A·r^k + K by a simplex (GSL) from its own start; popmix
+searches a log-spaced grid of the decay and refines every local minimum
+(`docs/cleanroom/dates.md`), so it finds the global minimum of the same
+squared error. Where the curve determines a date the two agree to DATES's
+precision (every golden). On a noisy curve DATES's simplex can stop at a
+worse local minimum. In `hardening/sweep_dates.py` on AADR v66.p1 (random
+target and sources, most of them not a real admixture), on the LD curve
+both compute identically:
+
+| Configuration | popmix | DATES | Fit error, popmix | Fit error, DATES |
+|---|---|---|---|---|
+| dates003 (all data) | 13.91 | 164.60 | 2.28200e-6 | 2.30310e-6 |
+| dates010 (all data) | 6.06 | 98.41 | 3.14342e-7 | 3.16936e-7 |
+| dates019 (all data) | 6.82 | 137.59 | 2.07955e-6 | 2.08700e-6 |
+| dates014 (all data) | 0.0001 | 377.04 | 7.11439e-6 | 7.13124e-6 |
+| dates000 (without chromosome 2) | 19.17 | 925.99 | 1.0937e-6 | 1.1051e-6 |
+
+(generations; fit error: mean squared error over the fitted bins). A
+jackknife built from such a fit differs with it: dates000's is DATES's
+-810.2 ± 601.1 against popmix's 18.9 ± 10.7. The sweep counts a fit
+difference as explained only when popmix's fit error is no larger than
+DATES's on that curve (for a chromosome left out, the curve without it).
+compat mode does not reproduce the simplex.
+
+dates014 has no decay to date: its ancestry LD rises with distance, and
+the best fit is at the lower edge of the decays searched. popmix warns
+when a fit's LD rises with distance or its decay is at either edge of the
+search: the date it reports is not a date. DATES prints one with no
+warning.
+
 ## admixtools2
 
 `Admixtools2Compat` in `crates/popmix-core/src/qpadm/compat.rs`;

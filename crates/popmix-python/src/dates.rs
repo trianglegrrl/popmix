@@ -332,6 +332,13 @@ pub(crate) fn dates(
     crate::warnings::emit(|w| {
         popmix_core::warnings::check_source_alleles(&out.source1, out.source_alleles.0, w);
         popmix_core::warnings::check_source_alleles(&out.source2, out.source_alleles.1, w);
+        popmix_core::warnings::check_decay_fit(
+            "DATES",
+            out.fit.amplitude,
+            out.fit.decay_rate,
+            bin_width_cm,
+            w,
+        );
     })?;
     if jackknife {
         crate::warnings::emit(|w| {

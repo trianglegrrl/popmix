@@ -50,6 +50,16 @@ pub enum Warning {
     /// A DATES source with few observed alleles per SNP used: its
     /// frequencies, the SNP weights, are noisy (TASKS.md G10).
     FewSourceAlleles { source: String, mean_alleles: f64 },
+    /// An LD-decay fit whose ancestry LD rises with distance (amplitude
+    /// at most 0): no admixture to date (hardening/sweep_dates.py).
+    LdRisesWithDistance { tool: String, generations: f64 },
+    /// An LD-decay fit at the edge of the decays searched: the curve
+    /// determines no date (hardening/sweep_dates.py).
+    DecayAtSearchEdge {
+        tool: String,
+        generations: f64,
+        range: (f64, f64),
+    },
     /// Samples without a heterozygous call in KING-robust, whose kinship
     /// is minus infinity (TASKS.md G11).
     KingWithoutHeterozygotes { samples: Vec<String> },
@@ -173,6 +183,28 @@ pub fn check_source_alleles(source: &str, mean_alleles: f64, warn: &mut dyn FnMu
         warn(Warning::FewSourceAlleles {
             source: source.to_string(),
             mean_alleles,
+        });
+    }
+}
+
+/// Warn when an LD-decay fit gives no date: its ancestry LD rises with
+/// distance, or its decay is at the edge of the range searched.
+pub fn check_decay_fit(
+    tool: &str,
+    amplitude: f64,
+    generations: f64,
+    bin_size_cm: f64,
+    warn: &mut dyn FnMut(Warning),
+) {
+    let (lo, hi) = crate::dates::decay_search_range(bin_size_cm);
+    let tool = tool.to_string();
+    if amplitude <= 0.0 {
+        warn(Warning::LdRisesWithDistance { tool, generations });
+    } else if generations <= lo * (1.0 + 1e-6) || generations >= hi * (1.0 - 1e-6) {
+        warn(Warning::DecayAtSearchEdge {
+            tool,
+            generations,
+            range: (lo, hi),
         });
     }
 }
@@ -313,6 +345,22 @@ impl fmt::Display for Warning {
                 "DATES: source {source} has {mean_alleles:.1} observed alleles per SNP used (fewer \
                  than {MIN_SOURCE_ALLELES}; a SNP needs only one called sample): its frequencies, the \
                  SNP weights, are noisy, which weakens the signal and widens the SE"
+            ),
+            Warning::LdRisesWithDistance { tool, generations } => write!(
+                f,
+                "{tool}: the fitted ancestry LD rises with distance instead of decaying, so the \
+                 data show no admixture to date: the {generations:.4} generations reported is not a \
+                 date"
+            ),
+            Warning::DecayAtSearchEdge {
+                tool,
+                generations,
+                range: (lo, hi),
+            } => write!(
+                f,
+                "{tool}: the best fit is at the edge of the decay searched ({lo:.4} to {hi:.0} \
+                 generations at this bin width), so the LD curve determines no date: the \
+                 {generations:.4} generations reported is not a date"
             ),
             Warning::KingWithoutHeterozygotes { samples } => {
                 let shown: Vec<&str> = samples.iter().take(5).map(String::as_str).collect();
@@ -481,6 +529,43 @@ mod tests {
             "DATES: source French has 3.2 observed alleles per SNP used (fewer than 10; a SNP needs \
              only one called sample): its frequencies, the SNP weights, are noisy, which weakens the \
              signal and widens the SE"
+        );
+    }
+
+    #[test]
+    fn a_decay_fit_warns_when_ld_rises_with_distance() {
+        // hardening/sweep_dates.py dates014: France_Mesolithic.AG from
+        // France_Magdalenian.AG and Orcadian.DG, amplitude -5.76
+        let warned = collect(|w| check_decay_fit("DATES", -5.76, 1e-4, 0.1, w));
+        assert_eq!(
+            warned[0].to_string(),
+            "DATES: the fitted ancestry LD rises with distance instead of decaying, so the data \
+             show no admixture to date: the 0.0001 generations reported is not a date"
+        );
+        assert_eq!(warned.len(), 1);
+    }
+
+    #[test]
+    fn a_decay_fit_warns_at_either_edge_of_its_search_range() {
+        let (lo, hi) = crate::dates::decay_search_range(0.1);
+        for g in [lo, hi] {
+            let warned = collect(|w| check_decay_fit("DATES", 1e-3, g, 0.1, w));
+            assert_eq!(
+                warned[0].to_string(),
+                format!(
+                    "DATES: the best fit is at the edge of the decay searched ({lo:.4} to {hi:.0} \
+                     generations at this bin width), so the LD curve determines no date: the {g:.4} \
+                     generations reported is not a date"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_decay_fit_inside_its_range_with_ld_decaying_does_not_warn() {
+        assert_eq!(
+            collect(|w| check_decay_fit("DATES", 1e-3, 50.0, 0.1, w)),
+            vec![]
         );
     }
 

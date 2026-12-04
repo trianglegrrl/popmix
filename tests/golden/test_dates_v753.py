@@ -28,6 +28,8 @@ checked three ways:
   mesh's own approximation.
 """
 
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -47,8 +49,17 @@ GEN_TOL = 5e-4 + 1e-9
 DATES_GSL_PRECISION = 1e-6  # dates_expfit gslprecision, in r
 
 
-def fit_tol(ref: "DatesReference") -> float:
-    return GEN_TOL + DATES_GSL_PRECISION / ref.binsize
+def fit_tol(binsize: float, gens: float) -> float:
+    """DATES's printed estimate gens is within this of its fit's minimum:
+    the printing, and its simplex's precision in r = exp(-gens * binsize),
+    which is 1e-6 / (binsize * r) in generations."""
+    return GEN_TOL + DATES_GSL_PRECISION / (binsize * math.exp(-gens * binsize))
+
+
+def _parse_jout(text: str) -> tuple[float, float]:
+    """dates.jout's mean and SE, each %9.3f: past the width they run together."""
+    mean, se = (float(x) for x in re.findall(r"-?\d+\.\d{3}", text))
+    return mean, se
 
 
 @dataclass
@@ -102,7 +113,7 @@ def load_reference(name: str) -> DatesReference:
         if float(weight) > 0:
             jackknife_by_chrom[int(chrom)] = (float(weight), float(estimate))
 
-    jk_est, jk_se = (float(x) for x in (ref_dir / "dates.jout").read_text(encoding="utf-8").split())
+    jk_est, jk_se = _parse_jout((ref_dir / "dates.jout").read_text(encoding="utf-8"))
 
     # inputs kept in tests/golden/dates are named relative to the config directory
     prefix = str((ref_dir / par["genotypename"]).resolve())[: -len(".geno")]
@@ -128,11 +139,12 @@ def jackknife_tol(ref: DatesReference) -> float:
     """Bound on DATES's jackknife error from the error in its inputs.
 
     jackest = sum_k (mean - m_k) + sum_k w_k m_k / N. The mean and each m_k
-    carry up to fit_tol of error, which adds up to at most (g + 2) * fit_tol
-    over the g blocks, plus the final %9.3f rounding.
+    carry up to fit_tol of error, which adds up to at most (g + 2) times the
+    largest over the g blocks, plus the final %9.3f rounding.
     """
     g = len(ref.jackknife_by_chrom)
-    return (g + 2) * fit_tol(ref) + GEN_TOL
+    estimates = [ref.full_estimate] + [est for _, est in ref.jackknife_by_chrom.values()]
+    return (g + 2) * max(fit_tol(ref.binsize, e) for e in estimates) + GEN_TOL
 
 
 # yamnaya_chr21_22_q10: a source mixing pseudo-haploid samples and a diploid
@@ -217,7 +229,7 @@ def _check_ld_table(name: str):
 
 def _check_full_fit(name: str):
     ref, result = _result_for(name)
-    assert abs(result.fit.decay_rate - ref.full_estimate) <= fit_tol(ref), (
+    assert abs(result.fit.decay_rate - ref.full_estimate) <= fit_tol(ref.binsize, ref.full_estimate), (
         f"full-data fit {result.fit.decay_rate:.6f} != DATES {ref.full_estimate:.3f}"
     )
 
@@ -234,7 +246,7 @@ def _check_jackknife_by_chrom(name: str):
         our_weight, our_est = ours[chrom]
         if our_weight != weight:
             mismatches.append(f"chr{chrom}: weight {our_weight} != {weight}")
-        if abs(our_est - est) > fit_tol(ref):
+        if abs(our_est - est) > fit_tol(ref.binsize, est):
             mismatches.append(f"chr{chrom}: estimate {our_est:.6f} != {est:.3f}")
     assert not mismatches, "\n".join(mismatches)
 
@@ -365,3 +377,22 @@ def test_dates_v753_live(name: str, check: str):
     if not (REF_ROOT / name / "dates.jout").exists():
         pytest.skip(f"DATES reference {name} not generated")
     CHECKS[check](name)
+
+
+def test_fit_tolerance_converts_gsl_precision_in_r_at_the_estimate():
+    """DATES's simplex stops within 1e-6 in r = exp(-g * binsize); in
+    generations that is 1e-6 / (binsize * r), twice 1e-6 / binsize at 693
+    generations (dates009 of hardening/sweep_dates.py: 696.0985 against
+    DATES's 696.100 on chromosome 13)."""
+    young, old = fit_tol(0.001, 0.0), fit_tol(0.001, 696.1)
+    assert young == pytest.approx(GEN_TOL + 1e-3, rel=1e-12)
+    assert old == pytest.approx(GEN_TOL + 1e-3 / math.exp(-0.6961), rel=1e-12)
+    assert abs(696.0984652049074 - 696.1) <= old
+
+
+def test_a_jackknife_wider_than_its_field_is_read():
+    """dates.jout prints mean and SE at %9.3f: past the width they run
+    together (dates012 of hardening/sweep_dates.py)."""
+    assert _parse_jout("83170.95025332.681\n") == (83170.95, 25332.681)
+    assert _parse_jout("   18.876   10.678\n") == (18.876, 10.678)
+    assert _parse_jout("-810.198  601.140\n") == (-810.198, 601.14)

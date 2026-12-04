@@ -9,7 +9,7 @@ sudo apt-get install -y -q build-essential git curl unzip pkg-config cmake \
   python3-venv python3-dev r-base r-base-dev libgsl-dev libopenblas-dev \
   liblapack-dev liblapacke-dev libcurl4-openssl-dev libssl-dev libxml2-dev libfontconfig1-dev \
   libharfbuzz-dev libfribidi-dev libfreetype-dev libpng-dev libtiff-dev libjpeg-dev \
-  bcftools samtools tabix bwa htop time parallel zstd
+  libfftw3-dev bcftools samtools tabix bwa htop time parallel zstd
 T=$HOME/tools; mkdir -p $T/bin
 # plink2
 curl -fsSL -o /tmp/plink2.zip https://s3.amazonaws.com/plink2-assets/alpha6/plink2_linux_avx2_20250129.zip || \
@@ -30,6 +30,9 @@ git clone -q --depth 1 https://github.com/priyamoorjani/DATES.git $T/DATES
 # admixtools2 in R
 sudo Rscript -e 'install.packages(c("remotes","tidyverse","jsonlite"), repos="https://cloud.r-project.org", Ncpus=8)'
 sudo Rscript -e 'remotes::install_github("uqrmaie1/admixtools", upgrade="never")'
+# ROLLOFF's rexpfit.r fits with DEoptim (tests/golden/rolloff/generate_rolloff.py)
+mkdir -p ~/R/popmix-references
+Rscript -e 'install.packages("DEoptim", lib="~/R/popmix-references", repos="https://cloud.r-project.org")'
 # popmix: the released wheel, and the source for the harness
 python3 -m venv $HOME/venv
 $HOME/venv/bin/pip install -q --upgrade pip
@@ -46,4 +49,11 @@ curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
   echo "DATES $(git -C $T/DATES rev-parse HEAD)"
   ls $T/bin
 } > $T/VERSIONS
+# The goldens' reference data are built in the clone, not here, and slow
+# goldens skip without them (pytest -rs names each): the AADR cache
+# (tests/golden/aadr/build_aadr_v66p1.py), then the simulated DATES data
+# (tests/golden/dates/build_family.py), full-precision smartpca
+# (tests/golden/eigensoft/build_smartpca.sh), DATES
+# (tests/golden/dates/build_dates.sh) and ROLLOFF
+# (tests/golden/rolloff/build_rolloff.sh).
 echo SETUP-DONE

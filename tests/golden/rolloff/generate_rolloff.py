@@ -94,10 +94,21 @@ def rexpfit_stock(path: Path, work: Path) -> float:
     return float(re.search(r"mean \(generations\):\s+(\S+)", flog).group(1))
 
 
-def run(name: str) -> None:
-    cfg = CONFIGS[name]
-    params = {**PARAMS, **cfg.get("params", {})}
-    print(f"== {name}", flush=True)
+def dowtjack(work: Path, jack: dict, jack_fits: dict, snp_counts: Counter, full: float) -> list[float] | None:
+    """dowtjack's weighted jackknife (mean, SE) of the chromosome-left-out
+    fits, weighted by SNPs as wtjack.pl; None if a fit failed."""
+    if any(jack_fits[c][2] is None for c in jack):
+        return None
+    jin = work / "run.jin"
+    jin.write_text("".join(f"{c} {snp_counts[c]} {jack_fits[c][2]!r}\n" for c in jack), encoding="utf-8")
+    subprocess.run([str(BIN / "dowtjack-hiprec"), "-i", str(jin), "-m", repr(full), "-o", str(work / "run.jout")],
+                   capture_output=True, text=True, check=True)
+    m = re.search(r"mean:\s+(\S+)\s+std error:\s+(\S+)", (work / "run.jout").read_text(encoding="utf-8"))
+    return [float(m.group(1)), float(m.group(2))]
+
+
+def reference(cfg: dict, params: dict) -> dict:
+    """ROLLOFF's bins, fits and jackknife for one configuration."""
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         hi = run_rolloff(BIN / "rolloff-hiprec", cfg, params, work, "hiprec")
@@ -112,25 +123,37 @@ def run(name: str) -> None:
         # chromosomes with no pairs have no data
         jack = {c: rows for c, rows in jack.items() if any(r[1] > 0 for r in rows)}
         full_fit = fit(hi)
-        assert abs(rexpfit_stock(hi, work) - full_fit[2]) <= 5e-8 * abs(full_fit[2]) + 1e-12, "rexpfit.r disagrees"
         jack_fits = {c: fit(work / f"hiprec.out:{c}") for c in jack}
         snp_counts = Counter(line.split()[1] for line in Path(cfg["prefix"] + ".snp").read_text(encoding="utf-8").splitlines())
-        jin = work / "run.jin"
-        jin.write_text("".join(f"{c} {snp_counts[c]} {jack_fits[c][2]!r}\n" for c in jack), encoding="utf-8")
-        subprocess.run([str(BIN / "dowtjack-hiprec"), "-i", str(jin), "-m", repr(full_fit[2]), "-o",
-                        str(work / "run.jout")], capture_output=True, text=True, check=True)
-        jout = (work / "run.jout").read_text(encoding="utf-8")
-        m = re.search(r"mean:\s+(\S+)\s+std error:\s+(\S+)", jout)
+        if full_fit[2] is None:
+            # nls failed: rexpfit.r itself stops on the curve, and no date
+            # or jackknife comes out of expfit.sh
+            try:
+                rexpfit_stock(hi, work)
+                raise AssertionError("rexpfit.r fits a curve rexpfit_full.R cannot")
+            except subprocess.CalledProcessError:
+                jackknife = None
+        else:
+            assert abs(rexpfit_stock(hi, work) - full_fit[2]) <= 5e-8 * abs(full_fit[2]) + 1e-12, \
+                "rexpfit.r disagrees"
+            jackknife = dowtjack(work, jack, jack_fits, snp_counts, full_fit[2])
         n_used = re.search(r"snps processes \(outer \+ inner loop\) (\d+) (\d+)", (work / "hiprec.log").read_text(encoding="utf-8"))
-    out = {
+    return {
         "admixtools_version": "7.0.2",
         "prefix": os.path.relpath(cfg["prefix"], REPO) if cfg["prefix"].startswith(str(REPO)) else cfg["prefix"],
         "admixpop": cfg["admixpop"], "refs": cfg["refs"], "chromosomes": cfg["chromosomes"], "params": params,
         "bins": bins, "jackknife_bins": jack, "fit": full_fit, "jackknife_fits": jack_fits,
         "snp_weights": {c: snp_counts[c] for c in jack},
-        "jackknife": [float(m.group(1)), float(m.group(2))],
+        "jackknife": jackknife,
         "pairs_visited": [int(n_used.group(1)), int(n_used.group(2))],
     }
+
+
+def run(name: str) -> None:
+    cfg = CONFIGS[name]
+    print(f"== {name}", flush=True)
+    out = reference(cfg, {**PARAMS, **cfg.get("params", {})})
+    bins, full_fit = out["bins"], out["fit"]
     if cfg["prefix"] == AADR:
         out["dataset"] = json.loads((AADR_DIR / "manifest.json").read_text(encoding="utf-8"))
     dest = HERE / "v7.0.2" / name

@@ -749,6 +749,10 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 - **One date is not one pulse.** DATES and ROLLOFF fit one exponential;
   their two-pulse check says when two fit better, but admixture over a
   short span fits one exponential as well.
+- **A fit is not always a date.** When ancestry LD rises with distance, or
+  the best DATES fit is at the edge of the decays searched, the curve
+  determines no date; popmix warns that the number it reports is not one.
+  A target that is not admixed from those sources gives such curves.
 - **Low-coverage samples.** Pseudo-haploid samples count one allele per
   SNP; project them in a PCA rather than build the axes from them, and use
   `kinship --method read` rather than KING-robust. `popmix samples` lists

@@ -159,6 +159,13 @@ fn golden_section(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64) -> (f64, f64
     }
 }
 
+/// The decays the fit searches, in generations, at a bin width (cM): a
+/// minimum at either end determines no date.
+pub fn decay_search_range(bin_size_cm: f64) -> (f64, f64) {
+    let step = bin_size_cm / 100.0;
+    (U_MIN / step, U_MAX / step)
+}
+
 /// The r in (0, 1) minimising the mean squared error of the fit to `y`.
 fn minimise(y: &[f64], affine: bool) -> Option<f64> {
     let (ln_lo, ln_hi) = (U_MIN.ln(), U_MAX.ln());
