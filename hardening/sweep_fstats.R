@@ -40,12 +40,15 @@ for (i in seq_along(cases)) {
     for (a in seq_along(pops)) for (b in seq_along(pops)) if (a < b) {
       blocks[[paste(pops[a], pops[b], sep = "|")]] <- unname(f2_blocks[pops[a], pops[b], ])
     }
-    fst_stats <- do.call(fst, c(list(case$prefix, pop1 = pops, poly_only = poly, verbose = FALSE), filters))
+    # fst() stops where no block has every pair's FST (pseudo-haploid samples alone): the rest still compares
+    fst_stats <- tryCatch(select(do.call(fst, c(list(case$prefix, pop1 = pops, poly_only = poly, verbose = FALSE),
+                                                filters)), pop1, pop2, est, se),
+                          error = function(e) list(error = conditionMessage(e)))
     list(block_lengths = block_lengths, f2_blocks = blocks,
          f2 = select(f2(f2_blocks), pop1, pop2, est, se),
          f3 = select(f3(f2_blocks), pop1, pop2, pop3, est, se),
          f4 = select(f4(f2_blocks), pop1, pop2, pop3, pop4, est, se),
-         fst = select(fst_stats, pop1, pop2, est, se))
+         fst = fst_stats)
   }, error = function(e) list(error = conditionMessage(e)))
   result$seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
   write_json(result, dest, digits = I(17), auto_unbox = TRUE)

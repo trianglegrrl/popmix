@@ -128,10 +128,39 @@ pub fn extract_f2(
         .iter()
         .map(std::string::String::as_str)
         .collect();
-    if let Some(mapped) = open_mapped(prefix, warn)? {
-        return from_mapped(prefix, mapped, opts, &pops, warn);
+    let blocks = match open_mapped(prefix, warn)? {
+        Some(mapped) => from_mapped(prefix, mapped, opts, &pops, warn)?,
+        None => in_memory(prefix, opts, &pops, warn)?,
+    };
+    refuse_no_snps(blocks.n_blocks(), opts)?;
+    Ok(blocks)
+}
+
+/// An error when no SNP passed the filters (`n` blocks or SNPs, 0): f2
+/// blocks with no blocks give no statistic. With maxmiss below 1 a few
+/// low-coverage populations are the usual cause, so the message says what
+/// maxmiss asks. admixtools2 stops too ("No SNPs remain!").
+pub(crate) fn refuse_no_snps(n: usize, opts: &ExtractOptions) -> Result<()> {
+    if n > 0 {
+        return Ok(());
     }
-    in_memory(prefix, opts, &pops, warn)
+    let maxmiss = opts.f2.max_missing;
+    let needs = if maxmiss == 0.0 {
+        ": with maxmiss 0 a SNP needs a genotype in every population (raise maxmiss, or leave out \
+         the populations with the least data)"
+            .to_string()
+    } else if maxmiss < 1.0 {
+        format!(
+            ": with maxmiss {maxmiss} a SNP may lack a genotype in at most that share of the \
+             populations (raise maxmiss, or leave out the populations with the least data)"
+        )
+    } else {
+        String::new()
+    };
+    Err(PopmixError::data(format!(
+        "no SNP passes the filters for these {} populations, so there are no f2 blocks{needs}",
+        opts.populations.len()
+    )))
 }
 
 /// The SNP filters' bounds checked.

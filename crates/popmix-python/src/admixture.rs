@@ -52,6 +52,37 @@ fn load(
     Ok((geno.select_snps(&called), snps, samples))
 }
 
+/// An error naming the samples with no genotype at any SNP used: their
+/// ancestry cannot be estimated (ADMIXTURE stops too, and asks for them to
+/// be removed).
+fn refuse_empty_samples(geno: &PackedGenotypes, samples: &[Sample]) -> PyResult<()> {
+    let empty: Vec<&str> = samples
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (0..geno.n_snps()).all(|j| geno.get(j, *i) > 2))
+        .map(|(_, s)| s.id.as_str())
+        .collect();
+    if empty.is_empty() {
+        return Ok(());
+    }
+    let (subject, its) = if empty.len() == 1 {
+        (
+            "1 sample has".to_string(),
+            "its ancestry cannot be estimated (leave it out)",
+        )
+    } else {
+        (
+            format!("{} samples have", empty.len()),
+            "their ancestry cannot be estimated (leave them out)",
+        )
+    };
+    Err(input_error(format!(
+        "{subject} no genotype at any of the {} SNPs used, so {its}: {}",
+        geno.n_snps(),
+        empty.join(", ")
+    )))
+}
+
 fn result(
     py: Python<'_>,
     fit: popmix_core::AdmixtureFit,
@@ -122,6 +153,7 @@ pub fn admixture_py(
         chromosomes.as_deref(),
         snps.as_deref(),
     )?;
+    refuse_empty_samples(&geno, &samples)?;
     let options = {
         let mut o = AdmixtureOptions::default();
         o.tolerance = tolerance;

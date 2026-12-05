@@ -93,7 +93,11 @@ def test_dates_without_the_jackknife_does_not_warn():
 
 def test_rolloff_warns_about_three_chromosomes():
     messages = caught(lambda: pm.rolloff(SMALL, "Simulation.1", ["French", "Yoruba"]))
-    assert messages == ["ROLLOFF: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)"]
+    # the first: test_rolloff_no_date.py, the small simulation's curve
+    assert messages == ["ROLLOFF: the decay fits the LD curve no better than a constant does (F = 2.61, p = 0.08 "
+                        "over 91 bins), so the curve shows no admixture LD to date: the 156.3285 generations "
+                        "reported is not a date",
+                        "ROLLOFF: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)"]
 
 
 def test_the_cli_prints_the_warning_on_stderr():

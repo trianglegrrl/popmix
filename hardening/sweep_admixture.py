@@ -21,6 +21,10 @@ ADMIXTURE runs through the golden generator's own steps
 - supervised: ADMIXTURE's Q of the admixed samples is the maximum at its
   own P (popmix's projection on that P, to the printed precision)
 - projection: Q at the P given (one maximum), to the printed precision
+
+A Q that differs at a fixed P is explained when popmix's has at least
+ADMIXTURE's likelihood there; a likelihood beyond the printing error but
+within 1e-6 of it, relative, by values printed as a bound that are not at it.
 - unsupervised, where the two log-likelihoods are within 1e-3: Q up to the
   order of the clusters, within 5e-3
 
@@ -60,6 +64,7 @@ PRINTED_Q = 2e-6  # the golden tests' tolerance for a Q printed to 6 decimals
 SAME_MAXIMUM = 1e-3  # log-likelihoods this close are one maximum
 Q_AT_SAME_MAXIMUM = 5e-3
 MORE_STARTS = (2, 3, 4, 5)
+NEAR_BOUND_RTOL = 1e-6
 
 
 def _ids(bed: Path) -> list[str]:
@@ -69,6 +74,7 @@ def _ids(bed: Path) -> list[str]:
 def run_admixture(cfg: dict) -> dict:
     """ADMIXTURE's result as generate_admixture.py records it, or its error."""
     k, chroms = cfg["k"], cfg["chromosomes"]
+    fitted: list[str] | None = None  # the SNPs of the fit ADMIXTURE refused, where they are not the default
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         try:
@@ -88,13 +94,14 @@ def run_admixture(cfg: dict) -> dict:
                 snps = gen.common_snps(work, [bed, new])
                 bed = gen.to_bed(cfg["prefix"], cfg["pops"], work, "data2", None, extract=snps)
                 new = gen.to_bed(cfg["prefix"], cfg["project"], work, "new2", None, extract=snps)
+                fitted = [line.split()[1] for line in Path(f"{bed}.bim").read_text(encoding="utf-8").splitlines()]
                 fit = gen.run_admixture(bed, k, [])
                 shutil.copy(f"{bed}.{k}.P", f"{new}.{k}.P.in")
                 proj = gen.run_admixture(new, k, ["-P"])
                 out.update(ids=_ids(new), P_in=fit["P"], loglik=proj["loglik"], Q=proj["Q"],
                            snps=[line.split()[1] for line in Path(f"{new}.bim").read_text(encoding="utf-8").splitlines()])
         except subprocess.CalledProcessError as e:
-            return {"error": ((e.stdout or "") + (e.stderr or "")).strip().splitlines()[-1:]}
+            return {"error": ((e.stdout or "") + (e.stderr or "")).strip().splitlines()[-1:], "snps": fitted}
     return out
 
 
@@ -112,9 +119,12 @@ def compare(cfg: dict, ref: dict) -> list[dict]:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             ours = None if "error" in ref else _popmix(cfg, ref)
-            if ours is None:  # ADMIXTURE refused: does popmix (for projection, the fit of P)?
-                _popmix({**cfg, "mode": "unsupervised"} if cfg["mode"] == "projection" else cfg,
-                        {"chromosomes": cfg["chromosomes"]})
+            if ours is None:  # ADMIXTURE refused: does popmix, on the same SNPs (for projection, the fit of P)?
+                if ref.get("snps"):
+                    pm.admixture(cfg["prefix"], cfg["k"], cfg["pops"], snps=ref["snps"], tolerance=TOL)
+                else:
+                    _popmix({**cfg, "mode": "unsupervised"} if cfg["mode"] == "projection" else cfg,
+                            {"chromosomes": cfg["chromosomes"]})
     except Exception as e:
         return [] if "error" in ref else [{"what": "error", "popmix": f"{type(e).__name__}: {e}", "admixture": "ok"}]
     if "error" in ref:
@@ -130,8 +140,11 @@ def compare(cfg: dict, ref: dict) -> list[dict]:
             ll = pm.admixture_loglik(cfg["prefix"], q, p, cfg["pops"], chromosomes=golden._chroms(ref))
             allowed = 4 * golden.printing_sd(cfg["prefix"], ref, q, p) + golden.PRINTED
             if not abs(ll - ref["loglik"]) <= allowed:
-                found.append({"what": "log-likelihood at ADMIXTURE's Q and P", "popmix": ll,
-                              "admixture": ref["loglik"], "allowed": allowed})
+                d = {"what": "log-likelihood at ADMIXTURE's Q and P", "popmix": ll, "admixture": ref["loglik"],
+                     "allowed": allowed}
+                if abs(ll - ref["loglik"]) <= NEAR_BOUND_RTOL * abs(ll):
+                    d["explained"] = "within 1e-6 of it: a value printed as a bound need not be at the bound"
+                found.append(d)
         if not ours.loglik >= ref["loglik"] - 1e-6:
             d = {"what": "maximum below ADMIXTURE's", "popmix": ours.loglik, "admixture": ref["loglik"]}
             d["other_starts"] = [_popmix(cfg, ref, s).loglik for s in MORE_STARTS]
@@ -146,20 +159,31 @@ def compare(cfg: dict, ref: dict) -> list[dict]:
         if cfg["mode"] == "projection":
             diff = float(np.abs(ours.q_matrix() - theirs).max())
             if not diff <= PRINTED_Q:
-                found.append({"what": "projected Q", "max_difference": diff})
+                found.append(no_worse({"what": "projected Q", "max_difference": diff}, ours.loglik, ref["loglik"]))
         elif cfg["mode"] == "supervised":
             at_p = pm.admixture(cfg["prefix"], cfg["k"], cfg["pops"], fixed_p=np.array(ref["P"]),
                                 chromosomes=golden._chroms(ref), tolerance=TOL)
             admixed = (~ours.Q["pop"].isin(cfg["references"])).to_numpy()
             diff = float(np.abs(at_p.q_matrix()[admixed] - theirs[admixed]).max())
             if not diff <= PRINTED_Q:
-                found.append({"what": "ADMIXTURE's Q at its own P", "max_difference": diff})
+                found.append(no_worse({"what": "ADMIXTURE's Q at its own P", "max_difference": diff}, at_p.loglik, ll))
         elif abs(ours.loglik - ref["loglik"]) <= SAME_MAXIMUM:
             diff = float(np.abs(golden._match(ours.q_matrix(), theirs) - theirs).max())
             if not diff <= Q_AT_SAME_MAXIMUM:
                 found.append({"what": "Q at the same maximum", "max_difference": diff, "popmix": ours.loglik,
                               "admixture": ref["loglik"]})
     return found
+
+
+def no_worse(d: dict, ours: float, theirs: float) -> dict:
+    """A Q that differs from ADMIXTURE's at the same P, a concave problem,
+    is explained when popmix's has at least ADMIXTURE's likelihood:
+    ADMIXTURE stopped short, or the likelihood is flat there (a sample with
+    a handful of genotypes)."""
+    d.update(popmix=ours, admixture=theirs)
+    if ours >= theirs - 1e-6:
+        d["explained"] = "popmix's Q has at least ADMIXTURE's likelihood at this P (flat, or ADMIXTURE stops short)"
+    return d
 
 
 def draw(rng: random.Random, pool: list[str], prefix: str, i: int) -> dict:

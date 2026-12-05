@@ -52,7 +52,15 @@ for (i in seq_along(configs)) {
   dest <- file.path(out_dir, paste0(cfg$name, ".R.json"))
   if (file.exists(dest)) next
   pops <- unlist(cfg$pops)
-  f2_blocks <- suppressWarnings(f2_from_geno(cfg$prefix, pops = pops, adjust_pseudohaploid = TRUE, verbose = FALSE))
+  maxmiss <- if (is.null(cfg$maxmiss)) 0 else cfg$maxmiss
+  f2_blocks <- tryCatch(suppressWarnings(f2_from_geno(cfg$prefix, pops = pops, maxmiss = maxmiss,
+                                                      adjust_pseudohaploid = TRUE, verbose = FALSE)),
+                        error = function(e) conditionMessage(e))
+  if (is.character(f2_blocks)) {  # no SNP passes maxmiss
+    write_json(list(error = f2_blocks), dest, auto_unbox = TRUE)
+    cat(sprintf("%s: f2 error\n", cfg$name))
+    next
+  }
   models <- lapply(cfg$models, function(m) tryCatch({
     q <- qpadm(f2_blocks, unlist(m$left), unlist(m$right), m$target, verbose = FALSE)
     list(weights = q$weights[, c("left", "weight", "se")],

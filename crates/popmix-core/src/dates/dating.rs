@@ -71,6 +71,8 @@ pub struct JackknifeBlock {
     pub weight: f64,
     /// The estimate without it (generations).
     pub generations: f64,
+    /// The amplitude of the fit without it.
+    pub amplitude: f64,
 }
 
 /// The result of [`dates`].
@@ -215,6 +217,7 @@ pub fn dates(
                     chromosome: c.chromosome,
                     weight: c.n_snps as f64,
                     generations: f.decay_rate,
+                    amplitude: f.amplitude,
                 })
             })
             .collect::<Result<_>>()?;

@@ -12,7 +12,10 @@ sample labelled Ignore); popmix runs it with compat="eigensoft-7.2.1". As
 tests/golden/test_pca_eigensoft.py compares: SNPs used and dropped and
 samples used exactly; outliers removed (sample, round, eigenvector, score
 rtol 1e-6); every eigenvalue (rtol 1e-9); every coordinate, each
-eigenvector up to sign (atol 1e-9); Tracy-Widom statistic, p and effective
+eigenvector up to sign (atol 1e-9, or within twice smartpca's own
+error when its eigenvectors are further from orthonormal and centred than
+that and popmix's are not: on 10 low-coverage samples smartpca's were off by
+1.8e-8); Tracy-Widom statistic, p and effective
 markers (rtol 1e-6, p 1e-4).
 
 Writes OUT_DIR/configs.json, OUT_DIR/disagreements.jsonl and
@@ -24,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import sys
 import tempfile
 import warnings
@@ -45,7 +49,8 @@ def draw(pool: list[str], prefix: str, n: int, rng: random.Random) -> list[dict]
     configs = []
     for i in range(n):
         pca = rng.sample(pool, rng.randint(3, 6))
-        project = rng.sample([p for p in ancient if p not in pca], rng.randint(0, 3))
+        others = [p for p in ancient if p not in pca]
+        project = rng.sample(others, min(rng.randint(0, 3), len(others)))
         params: dict = {"numoutevec": rng.randint(4, 10), "numoutlieriter": rng.choice([0, 5])}
         if project and rng.random() < 0.5:
             params["lsqproject"] = "YES"
@@ -64,11 +69,18 @@ def smartpca(cfg: dict) -> dict:
             return {"error": f"{type(e).__name__}: {e}"}
 
 
+def defect(x: np.ndarray) -> float:
+    """How far the PCA samples' coordinates (unit eigenvectors, one per
+    column) are from orthonormal and centred: the eigensolver's own error."""
+    gram = x.T @ x
+    return float(max(np.max(np.abs(gram - np.eye(gram.shape[0]))), np.max(np.abs(x.sum(axis=0)))))
+
+
 def compare(cfg: dict, ref: dict) -> list[dict]:
     p = cfg["params"]
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             ours = pm.smartpca(cfg["prefix"], cfg["pca_pops"], cfg["project_pops"], n_components=p["numoutevec"],
                                outlier_iterations=p["numoutlieriter"], lsqproject=p.get("lsqproject") == "YES",
                                compat="eigensoft-7.2.1")
@@ -99,11 +111,34 @@ def compare(cfg: dict, ref: dict) -> list[dict]:
     else:
         t = np.array([s["coords"] for s in ref["samples"]])
         m = ours.coords[[f"PC{j + 1}" for j in range(t.shape[1])]].to_numpy()
+        # popmix's warning of a component with eigenvalue 0: its coordinates and later ones are arbitrary,
+        # and with lsqproject every coordinate of a projected sample
+        null = [int(x.group(1)) for w in caught if (x := re.match(r"PCA: PC(\d+) \(of", str(w.message)))]
+        axes = ours.coords["role"].to_numpy() == "pca"  # the sign from the samples that define the axes
+        real = null[0] - 1 if null else t.shape[1]  # the components with an eigenvalue above 0
+        slack, ours_exact = defect(t[axes, :real]), defect(m[axes, :real]) <= COORD_ATOL
         for j in range(t.shape[1]):
-            sign = np.sign(np.dot(m[:, j], t[:, j])) or 1.0
-            worst = float(np.max(np.abs(sign * m[:, j] - t[:, j])))
+            sign = np.sign(np.dot(m[axes, j], t[axes, j])) or 1.0
+            diff = np.abs(sign * m[:, j] - t[:, j])
+            worst = float(np.max(diff))
             if worst > COORD_ATOL:
-                bad.append({"what": f"PC{j + 1} coordinates", "worst": worst})
+                d = {"what": f"PC{j + 1} coordinates", "worst": worst}
+                arbitrary = f"PC{null[0]} has eigenvalue 0: popmix warns these coordinates are arbitrary" if null else ""
+                if null and j + 1 >= null[0]:
+                    d["explained"] = arbitrary
+                else:  # the samples that define the axes, and the projected ones, each on its own
+                    on_axes, projected = float(np.max(diff[axes], initial=0)), float(np.max(diff[~axes], initial=0))
+                    why = []
+                    if on_axes > COORD_ATOL:
+                        why.append(f"smartpca's eigenvectors are orthonormal only to {slack:.1e} (popmix's to "
+                                   f"{COORD_ATOL:g}): its solver's own error" if ours_exact and on_axes <= 2 * slack
+                                   else "")
+                    if projected > COORD_ATOL:
+                        why.append(f"{arbitrary}, and so, with lsqproject, every projected coordinate"
+                                   if null and p.get("lsqproject") == "YES" else "")
+                    if all(why):
+                        d["explained"] = "; ".join(why)
+                bad.append(d)
     tw = ours.tracy_widom
     for col, rtol in (("eigenvalue", EIG_RTOL), ("twstat", TW_RTOL), ("p", P_RTOL), ("neff", TW_RTOL)):
         want = np.array([np.nan if r[col] is None else r[col] for r in ref["tracy_widom"]], dtype=float)
@@ -126,19 +161,22 @@ def main() -> None:
     pool = Path(f"{args.pool}.pool").read_text(encoding="utf-8").split()
     configs = draw(pool, args.pool, args.configs, random.Random(args.seed))
     (out / "configs.json").write_text(json.dumps(configs, indent=1), encoding="utf-8")
-    summary = {"configs": 0, "disagreements": 0, "configs_disagreeing": 0, "errors_in_both": 0}
+    summary = {"configs": 0, "disagreements": 0, "configs_disagreeing": 0, "explained": 0, "errors_in_both": 0}
     with ThreadPoolExecutor(args.jobs) as pool_, (out / "disagreements.jsonl").open("w", encoding="utf-8") as log:
         for cfg, ref in zip(configs, pool_.map(smartpca, configs), strict=True):
-            bad = compare(cfg, ref)
+            found = compare(cfg, ref)
+            bad = [b for b in found if "explained" not in b]
+            summary["explained"] += len(found) - len(bad)
             summary["configs"] += 1
             summary["disagreements"] += len(bad)
             summary["configs_disagreeing"] += bool(bad)
             summary["errors_in_both"] += "error" in ref and not bad
-            for b in bad:
+            for b in found:
                 log.write(json.dumps({"config": cfg["name"], **b}, default=str) + "\n")
             log.flush()
             print(f"{cfg['name']}: {len(cfg['pca_pops'])} PCA + {len(cfg['project_pops'])} projected, "
-                  f"{cfg['params']}: {'error in both' if 'error' in ref and not bad else f'{len(bad)} disagreements'}",
+                  f"{cfg['params']}: {'error in both' if 'error' in ref and not bad else f'{len(bad)} disagreements'}, "
+                  f"{len(found) - len(bad)} explained",
                   flush=True)
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary))

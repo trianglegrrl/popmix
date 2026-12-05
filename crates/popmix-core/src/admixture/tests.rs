@@ -17,6 +17,13 @@ fn simulated(qs: &[f64], m: usize) -> (PackedGenotypes, Vec<f64>) {
         // count of the non-P allele
         (0..2).filter(|_| rng.uniform() >= f).count() as u8
     });
+    let flat: Vec<f64> = p.iter().flat_map(|x| x.iter().copied()).collect();
+    (packed(data), flat)
+}
+
+/// Genotype codes (SNPs x samples) as the fit reads them.
+fn packed(data: Array2<u8>) -> PackedGenotypes {
+    let (m, n) = data.dim();
     let samples: Vec<Sample> = (0..n).map(|i| Sample::new(format!("s{i}"), "P")).collect();
     let snps: Vec<Snp> = (0..m)
         .map(|j| {
@@ -32,8 +39,7 @@ fn simulated(qs: &[f64], m: usize) -> (PackedGenotypes, Vec<f64>) {
         .collect();
     let mat = GenotypeMatrix::new(data, samples, snps).unwrap();
     let mut rows = MatrixRows::new(&mat, (0..m).collect(), (0..n).collect());
-    let flat: Vec<f64> = p.iter().flat_map(|x| x.iter().copied()).collect();
-    (PackedGenotypes::read(&mut rows, n, m).unwrap(), flat)
+    PackedGenotypes::read(&mut rows, n, m).unwrap()
 }
 
 #[test]
@@ -203,4 +209,19 @@ fn normalized_q_rows_keep_the_bound_and_sum_to_one() {
     }
     assert!((q[2] - 0.2).abs() < 1e-15, "{q:?}");
     assert!((q[3] - 0.8).abs() < 1e-15, "{q:?}");
+}
+
+#[test]
+fn a_supervised_fit_starts_at_the_references_allele_frequencies() {
+    // 2 SNPs; population 0: genotypes 0 and 2 (P counts the allele the
+    // codes do not: 2 and 0 copies of 4), population 1: one sample, missing
+    // at the second SNP; the last sample is unlabeled
+    let g = packed(Array2::from_shape_vec((2, 4), vec![0, 2, 1, 2, 2, 2, 3, 0]).unwrap());
+    let d = Data {
+        geno: &g,
+        held_out: None,
+    };
+    let (q, p) = supervised_start(&d, 2, &[Some(0), Some(0), Some(1), None], 1);
+    assert_eq!(p, vec![0.5, 0.5, BOUND, 0.5]);
+    assert_eq!(&q[6..], &[0.5, 0.5]);
 }

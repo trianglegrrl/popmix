@@ -1132,11 +1132,44 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   1.3.0: the likelihood and every projection agree; in 5 small
   pseudo-haploid sets popmix stops at a lower local maximum than
   ADMIXTURE (DEVIATIONS.md; `seed` now documents running several).
-- [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
+- [x] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
   transitions only, blocks with no data for a population (singular qpAdm
   covariance, qpGraph that never converges, DATES on a sparse chromosome);
   the chachapoya reads aligned and called (pileupCaller) into a real
   low-coverage sample, merged with AADR.
+  *Pool:* `hardening/ancient_pool.py` draws from AADR v66.p1 12
+  pseudo-haploid samples with 5,000 to 50,000 SNPs, each a population of
+  its own, 8 groups of 2 to 4 such samples, and 10 well-covered
+  populations (convertf writes them, so popmix reads a file it did not
+  write), and merges in the chachapoya sample (109 calls of its own;
+  36,301 strand-ambiguous SNPs dropped, no genotype changed). Every Q3
+  sweep ran on it unchanged:
+  f-statistics 200 cases (13,952 statistics; 38 transitions only, 36
+  transversions only), qpAdm/qpGraph 30
+  configurations (260 models, 52 graphs), DATES 24, ADMIXTURE 40, PCA 40,
+  KING 40 (28,673 pairs), ROLLOFF 25 (`--sparse`: one reference a low-coverage population;
+  13 stop in both). No disagreement is left unexplained; PCA's 12
+  explained are components with eigenvalue 0 (popmix warns) and smartpca's
+  eigensolver error.
+  *Found and fixed:* extraction with no SNP left (maxmiss 0 and samples
+  of 5,000 SNPs) gave empty f2 blocks; it is now an error that says why.
+  An ADMIXTURE sample with no genotype got a Q from its start (ADMIXTURE
+  refuses it; popmix now does too); a single sample could not be projected
+  alone; a supervised fit now also starts from the references'
+  frequencies. DATES fitted empty LD bins as 0 with no warning (DATES does
+  the same; popmix now warns that the curve is too sparse to date), and
+  its jackknife now warns of left-out fits that give no date, as
+  ROLLOFF's does; both now warn when the decay fits the curve no better
+  than a constant (an F test: rolloff009 reported 1,668 generations on
+  noise, where nls fails); the decay-edge warning missed a decay in the search's
+  last cell. PCA with more components than the PCA samples span now warns
+  which have eigenvalue 0. The blocks with no data in a population gave
+  the singular qpAdm covariance the task names (15 f3 statistics from 14
+  blocks), where the two tools agree to the rounding its inverse
+  amplifies; qpGraph errors in both tools on the same graphs (40 model
+  and 17 extraction errors in both). admixtools2 refuses fewer than 2
+  polymorphic SNPs; smartpca's eigenvectors are orthonormal to 1.8e-8 on
+  sparse samples (DEVIATIONS.md).
 - [ ] **Q5. Merges across releases and builds:** AADR with HGDP+1kGP
   (`/references/pgsc_HGDP+1kGP_v1.tar.zst`), SGDP and 1000G 30x; strand
   flips, A/T and C/G SNPs, mismatched reference alleles, GRCh37 against

@@ -12,7 +12,10 @@ OUT_DIR/<config>/ as the goldens keep them; popmix runs it with
 compat="dates-v753". The comparison is the golden test's
 (tests/golden/test_dates_v753.py), at DATES's own precision: the LD table,
 the full-data fit, each chromosome's jackknife estimate and the jackknife
-result. A configuration DATES cannot fit must fail in popmix too.
+result. A configuration DATES cannot fit must fail in popmix too, or popmix
+must warn that its fit is not a date. A fit that differs is explained when
+popmix's error is no larger than DATES's on the same curve, or within 0.1%
+of it (a flat curve; DATES fits the 6 decimals it printed).
 
 Writes OUT_DIR/configs.json, OUT_DIR/disagreements.jsonl and
 OUT_DIR/summary.json, and prints a line per configuration.
@@ -95,9 +98,21 @@ def fit_mse(bins, lovalfit_cm: float, gens: float) -> float:
     return float(np.mean((y[keep] - x @ coef) ** 2))
 
 
+STOPS_SHORT = "DATES's fit stops above popmix's minimum (DEVIATIONS.md, DATES: optimizer)"
+FLAT_RTOL = 1e-3
+FLAT = "the curve does not tell the two decays apart: their fit errors are within 0.1%"
+NO_DATE = "DATES stops; popmix fits and warns that its fit is not a date, or its curve too sparse to date"
+
+
 def fit_difference(bins, ref, ours: float, theirs: float) -> dict:
     mine, dates = fit_mse(bins, ref.lovalfit, ours), fit_mse(bins, ref.lovalfit, theirs)
-    return {"popmix": ours, "dates": theirs, "mse": [mine, dates], "popmix_better": mine <= dates * (1 + 1e-9)}
+    d = {"popmix": ours, "dates": theirs, "mse": [mine, dates], "popmix_better": mine <= dates * (1 + 1e-9)}
+    if d["popmix_better"]:
+        d["explained"] = STOPS_SHORT
+    elif mine <= dates * (1 + FLAT_RTOL):
+        # DATES fits the curve it printed (6 decimals) and this error is of the unrounded one
+        d["explained"] = FLAT
+    return d
 
 
 def leave_out_curve(cfg: dict, ref, chrom: int):
@@ -117,8 +132,8 @@ def leave_out_curve(cfg: dict, ref, chrom: int):
 def compare(cfg: dict, out: Path, error: str | None) -> list[dict]:
     golden.REF_ROOT = out
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             if error is None:
                 ref = golden.load_reference(cfg["name"])
                 result = golden._run_popmix(ref, golden.COMPAT)
@@ -129,14 +144,17 @@ def compare(cfg: dict, out: Path, error: str | None) -> list[dict]:
     except Exception as e:  # compared with DATES's outcome, never swallowed
         return [] if error else [{"what": "error", "popmix": f"{type(e).__name__}: {e}", "dates": "ok"}]
     if error:
-        return [{"what": "error", "popmix": "ok", "dates": error}]
+        d = {"what": "error", "popmix": "ok", "dates": error}
+        if any("is not a date" in str(w.message) or "too sparse to date" in str(w.message) for w in caught):
+            d["explained"] = NO_DATE
+        return [d]
     bad = [{"what": "ld table", "detail": m} for m in golden._ld_mismatches(ref, result.ld_bins)[:5]]
     if bad:
         return bad  # the fits are only comparable on the same curve
-    explained = []  # fits where DATES's simplex stopped above popmix's minimum
+    explained = []  # fits where DATES's simplex stopped above popmix's minimum, or on a flat curve
     if abs(result.fit.decay_rate - ref.full_estimate) > golden.fit_tol(ref.binsize, ref.full_estimate):
         d = fit_difference(result.ld_bins, ref, result.fit.decay_rate, ref.full_estimate)
-        (explained if d["popmix_better"] else bad).append({"what": "full fit", **d})
+        (explained if "explained" in d else bad).append({"what": "full fit", **d})
     ours = {c: (w, e) for c, w, e in result.jackknife_by_chromosome}
     if set(ours) != set(ref.jackknife_by_chrom):
         bad.append({"what": "jackknife chromosomes", "popmix": sorted(ours), "dates": sorted(ref.jackknife_by_chrom)})
@@ -146,17 +164,16 @@ def compare(cfg: dict, out: Path, error: str | None) -> list[dict]:
             bad.append({"what": f"chr{c} jackknife weight", "popmix": ours[c][0], "dates": w})
         elif abs(ours[c][1] - e) > golden.fit_tol(ref.binsize, e):
             d = fit_difference(leave_out_curve(cfg, ref, c), ref, ours[c][1], e)
-            (explained if d["popmix_better"] else bad).append({"what": f"chr{c} jackknife", **d})
+            (explained if "explained" in d else bad).append({"what": f"chr{c} jackknife", **d})
     tol = golden.jackknife_tol(ref)
     if abs(result.generations - ref.jackknife_estimate) > tol or abs(result.generations_se - ref.jackknife_se) > tol:
         d = {"what": "jackknife result", "popmix": [result.generations, result.generations_se],
              "dates": [ref.jackknife_estimate, ref.jackknife_se], "tol": tol}
         # built from the fits: explained when they are
-        (explained if explained and not bad else bad).append(d)
-    for d in explained:
-        d["explained"] = "DATES's fit stops above popmix's minimum (DEVIATIONS.md, DATES: optimizer)"
+        if explained and not bad:
+            d["explained"] = "the jackknife of fits that differ: " + explained[0]["explained"]
+        (explained if "explained" in d else bad).append(d)
     return bad + explained
-    return bad
 
 
 def main() -> None:
@@ -186,11 +203,11 @@ def main() -> None:
             summary["configs"] += 1
             summary["disagreements"] += len(bad)
             summary["configs_disagreeing"] += bool(bad)
-            summary["errors_in_both"] += error is not None and not bad
+            summary["errors_in_both"] += error is not None and not found
             for b in found:
                 log.write(json.dumps({"config": cfg["name"], **b}, default=str) + "\n")
             log.flush()
-            state = "error in both" if error and not bad else \
+            state = "error in both" if error and not found else \
                 f"{len(bad)} disagreements, {len(found) - len(bad)} explained"
             print(f"{cfg['name']}: {cfg['target']} from {cfg['sources']}, maxdis {cfg['maxdis']}, "
                   f"qbin {cfg['qbin']}: {state}", flush=True)

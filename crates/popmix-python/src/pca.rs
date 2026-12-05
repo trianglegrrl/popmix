@@ -152,7 +152,15 @@ pub fn smartpca_py(
         .filter(|(&s, _)| roles[s] == SampleRole::Pca)
         .map(|(_, &f)| f)
         .collect();
-    crate::warnings::emit(|w| popmix_core::warnings::check_pca_sample_missing(&in_pca, w))?;
+    crate::warnings::emit(|w| {
+        popmix_core::warnings::check_pca_sample_missing(&in_pca, w);
+        popmix_core::warnings::check_pca_null_components(
+            &out.eigenvalues,
+            n_components,
+            lsqproject,
+            w,
+        );
+    })?;
     if !lsqproject {
         let projected: Vec<f64> = out
             .samples

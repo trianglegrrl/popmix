@@ -9,7 +9,7 @@ use std::path::Path;
 use popmix_core::{BlockDefinition, F2Blocks, PopulationId, Result, Warning};
 
 use crate::dataset::open_mapped;
-use crate::extract::{check_options, in_memory, ExtractOptions, MappedRuns};
+use crate::extract::{check_options, in_memory, refuse_no_snps, ExtractOptions, MappedRuns};
 use crate::f2_stream::F2DirWriter;
 use crate::write_f2_blocks;
 
@@ -26,6 +26,7 @@ pub fn extract_f2_to_dir(
     let pops: Vec<&str> = opts.populations.iter().map(String::as_str).collect();
     let Some(mapped) = open_mapped(prefix, warn)? else {
         let blocks = in_memory(prefix, opts, &pops, warn)?;
+        refuse_no_snps(blocks.n_blocks(), opts)?;
         write_f2_blocks(&blocks, dir, source)?;
         return Ok(blocks.n_blocks());
     };
@@ -48,6 +49,7 @@ pub fn extract_f2_to_dir(
         })?;
         let chosen = (def.coordinate(&evidence.0), def.coordinate(&evidence.1));
         if chosen == coordinates {
+            refuse_no_snps(writer.n_snps(), opts)?;
             let provenance = crate::provenance::extraction(
                 prefix,
                 opts,

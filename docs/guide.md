@@ -752,14 +752,25 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 - **A fit is not always a date.** When ancestry LD rises with distance, or
   the best DATES or ROLLOFF fit is at the edge of the decays searched, the
   curve determines no date; popmix warns that the number it reports is not
-  one. A target that is not admixed from those sources gives such curves.
-  ROLLOFF also warns when a chromosome left out gives such a curve, since
-  the jackknife is built from those fits, and with `chithresh` above 0 it
-  needs `minparentcount` (10) samples in each reference.
+  one. So it does when the fitted decay explains the curve no better than a
+  constant (an F test, p above 0.05): the curve is noise, and the decay
+  fits a few of its bins. A target that is not admixed from those sources
+  gives such curves.
+  Both warn when a chromosome left out gives such a curve, since the
+  jackknife is built from those fits. DATES also warns when bins of the fit
+  have no SNP pair (a curve too sparse to date), and ROLLOFF with
+  `chithresh` above 0 needs `minparentcount` (10) samples in each
+  reference.
 - **Low-coverage samples.** Pseudo-haploid samples count one allele per
   SNP; project them in a PCA rather than build the axes from them, and use
   `kinship --method read` rather than KING-robust. `popmix samples` lists
-  each sample's calls.
+  each sample's calls. A few such samples may share no SNP at all: with
+  `maxmiss` 0 (the default) f2 extraction then stops, and `maxmiss` 1 (any
+  SNP with data for a pair) keeps them. A PCA asks for fewer components
+  than it has samples (popmix warns of a component with eigenvalue 0), and
+  ADMIXTURE refuses a sample with no genotype at the SNPs used; on a few
+  sparse samples its likelihood has many local maxima, so run several
+  seeds and keep the highest log-likelihood.
 - **Reference tools' behaviours.** Where popmix corrects a reference
   tool's bug, `--compat` reproduces it; [DEVIATIONS.md](../DEVIATIONS.md)
   lists every difference.

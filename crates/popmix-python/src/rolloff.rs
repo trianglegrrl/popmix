@@ -131,12 +131,23 @@ pub fn rolloff_py(
         }
         _ => None,
     };
+    // the fit's share of the fitted bins' variance about their mean
+    let fitted = in_range(&out.bins);
+    let mean = fitted.iter().sum::<f64>() / fitted.len() as f64;
+    let total: f64 = fitted.iter().map(|y| (y - mean).powi(2)).sum();
+    let r_squared = if total > 0.0 {
+        1.0 - fit.rss / total
+    } else {
+        0.0
+    };
     crate::warnings::emit(|w| {
         popmix_core::warnings::check_decay_fit(
             "ROLLOFF",
             fit.amplitude,
             fit.decay,
             popmix_core::rolloff_decay_range(&d_cm(&out.bins), lval, hval),
+            // the affine term, the amplitude and the decay
+            popmix_core::warnings::FitTest::new(r_squared, fitted.len(), 3),
             w,
         );
         let left_out: Vec<(String, f64, f64)> = out

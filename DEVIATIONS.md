@@ -180,6 +180,13 @@ rules for adding one.
 - **Mesh drops lag 0.** Pairs within one mesh cell (under binsize/qbin
   apart) are never counted, because lag 0 also holds each SNP paired with
   itself. This affects only the first bin, which is below the fit range.
+- **A bin with no SNP pair is fitted as LD 0.** On sparse data (the Q4
+  pool of low-coverage ancient samples, `hardening/ancient_pool.py`)
+  bins in the fit range can have no pair of SNPs called in the admixed
+  population and both sources. DATES writes their LD as 0 and fits them
+  (it completes a fit even with every bin empty), which pulls the decay
+  toward no LD. popmix fits the same curve and warns how many fitted bins
+  are empty: the curve is too sparse to date.
 - **Uninitialized `numbins`.** This crashes DATES's exact mode at random and
   doesn't change results. It is fixed in the reference build
   (`tests/golden/dates/dates_numbins_fix.patch`), not reproduced.
@@ -219,6 +226,16 @@ warning.
 Over the sweep's 24 configurations nothing else differs: 108 fits (all
 data or a chromosome left out, in 6 configurations) are DATES's simplex
 stopping above popmix's minimum, and the rest agree.
+
+On the Q4 pool (24 configurations, admixed populations and sources of
+low-coverage ancient samples among them) nothing else differs either: 183
+fits and 9 jackknifes are DATES's simplex stopping above popmix's
+minimum, 2 fits and 1 jackknife are on curves where the two decays' fit
+errors are within 1e-3 of each other, and 6 are curves where DATES stops ("bad yreg!") and
+popmix fits and warns that its fit is not a date or its curve is too
+sparse to date. popmix also warns when the decay fits the curve no better
+than a constant (ROLLOFF below); DATES dates such a curve. A jackknife built from left-out fits that give no date
+warns which chromosomes they are, as ROLLOFF's does.
 
 ## admixtools2
 
@@ -595,6 +612,17 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   statistics by the most SNPs any of them has there (measured; the only
   weight that reproduces its chi-squared with `allsnps = TRUE`).
 
+- **Fewer than 2 polymorphic SNPs.** admixtools2's f-statistic
+  functions stop ("There are no informative SNPs!") when the populations
+  share fewer than 2 polymorphic SNPs (measured on synthetic data: 0 or 1
+  refused, 2 computed). popmix computes the statistics from the SNPs there
+  are, whose f2 blocks are then 0 or NaN (2 of 200 cases in `hardening/sweep_fstats.py`
+  on the Q4 pool of low-coverage ancient samples).
+- **No SNP passes the filters.** Both refuse. With `maxmiss` 0 a SNP needs
+  a genotype in every population, which a handful of samples with 5,000
+  SNPs each can leave no SNP to meet; popmix's error says so and suggests
+  raising `maxmiss` or leaving out the sparsest populations.
+
 These change no number that both tools compute.
 
 - **A target among its own sources is an error.** admixtools2's `qpadm()`
@@ -678,6 +706,17 @@ eigensoft-7.2.1` on the CLI (`pca`).
 - **Pseudo-haploid samples count as diploid.** smartpca reads genotypes 0, 1
   and 2 whatever the sample's ploidy, so a pseudo-haploid sample coded 0/2
   enters the mean and the normalization as a homozygote. popmix matches.
+- **Components with eigenvalue 0.** n PCA samples span at most n - 1
+  components, so asking for more gives eigenvectors with eigenvalue 0,
+  whose coordinates are arbitrary (and with `lsqproject` so is every
+  coordinate of the projected samples, which are fitted on all of them).
+  smartpca prints them; popmix computes them too and warns which component
+  is the first with eigenvalue 0.
+- **Eigensolver precision.** On 10 low-coverage PCA samples (the Q4 pool)
+  smartpca's eigenvectors were orthonormal and centred only to 1.8e-8, and
+  two components 0.023 apart in eigenvalue differed from popmix's by up to
+  6e-9 (popmix's are orthonormal to 7e-12); their eigenvalues agree to
+  5e-15, since an eigenvalue's error is second order in its eigenvector's.
 - **Eigenvector signs.** They are whatever the eigensolver returns (LAPACK
   `dspev` in smartpca, nalgebra in popmix), so they can differ between the
   two; the tests compare each eigenvector up to sign.
@@ -838,15 +877,39 @@ problem is convex and the two agree to the printed precision.
 `hardening/sweep_admixture.py` (40 random configurations on AADR v66.p1:
 2 to 5 populations, modern and ancient, K = 2 or 3; 10 unsupervised, 15
 supervised, 15 projections) agrees everywhere on the likelihood (at
-ADMIXTURE's Q and P) and on every projection. In 5 configurations (4
+ADMIXTURE's Q and P) and on every projection. In 4 configurations (3
 supervised, 1 unsupervised) popmix stops at a lower maximum than
-ADMIXTURE, by 60 to 1,450 log-likelihood units. These are small sets of
+ADMIXTURE, by 170 to 1,450 log-likelihood units. These are small sets of
 mostly pseudo-haploid samples, where almost every Q is at a bound and
 each assignment of samples to clusters is its own local maximum: popmix's
 Q is the maximum at its own P, other random starts end at other maxima
 (for the unsupervised one, at least 4 of 20 starts end above ADMIXTURE's), and
 ADMIXTURE has one start too. With few samples, run several seeds and keep
 the highest log-likelihood.
+
+A supervised fit now also starts from the references' own allele
+frequencies (each reference cluster's P is the frequency in its labelled
+samples, the other samples' Q even) and keeps whichever of that fit and
+the random start's ends higher: neither start is the better one on every
+set (on one Q4 set the references' start ended lower). Over the Q3 sweep
+this brought the configurations below ADMIXTURE from 5 to 4.
+
+`hardening/ancient_pool.py`'s pool of real low-coverage samples (Q4:
+12 single pseudo-haploid samples of 5,000 to 50,000 SNPs, 8 groups of 2 to
+4 of them, a sample called from reads, 10 well-covered populations):
+over 40 configurations the likelihood and every projection agree; 4
+configurations (3 unsupervised, 1 supervised) stop at another local
+maximum, and in 5 projections or fixed-P fits ADMIXTURE's Q has no more
+likelihood than popmix's (the likelihood is flat in Q there: a sample
+with 5,000 SNPs barely moves it). Found there:
+
+- **A sample with no genotype.** ADMIXTURE refuses the data ("Please
+  apply quality-control filters to remove such individuals."); popmix
+  fitted the sample's Q from its start, which is no estimate. It now
+  refuses too and names the samples.
+- **One sample projected.** A single sample projected on a P alone gets
+  the Q it gets among others (popmix projects each sample on its own),
+  where popmix's fit checks had asked for two samples.
 
 ## ROLLOFF (ADMIXTOOLS 7.0.2)
 
@@ -867,7 +930,8 @@ rexpfit.r's method and its weighted jackknife by dowtjack, as expfit.sh.
   the decay in (0, 500] but nls itself is unbounded; on noisy curves it
   can leave the range, or stop anywhere along a nearly flat curve (the 4
   admixed samples of `family`, chromosomes 20-22: decays from 0.14 to 150
-  generations over the full data and each chromosome left out).
+  generations over the full data and each chromosome left out; popmix's
+  fit there is no better than a constant, p = 0.08, and it warns).
   popmix's least-squares fit searches every decay from 0.01 generations to
   the one at which the nearest fitted bin has decayed by e^-30 (6000
   generations with the first bin at 0.5 cM), so it finds nls's minimum
@@ -913,6 +977,21 @@ bin of every curve and every fit rexpfit.r completes agree.
   minimum at the end of the decays searched) and names the chromosomes
   whose left-out fits are such, since a jackknife built from them does not
   measure the date's error; the fourth it dates.
+- **A fit no better than a constant.** rexpfit.r's nls fits a decay or
+  fails; it does not ask whether the decay explains the curve. On
+  `hardening/ancient_pool.py`'s pool (Q4: `--sparse`, one reference a
+  low-coverage population in each of 25 configurations) nls failed on
+  rolloff009's curve, 96 bins of noise (French from a single
+  low-coverage sample and an ancient group, on 1,894 SNPs), where
+  popmix fitted 1,668 generations with no warning: its LD decays and the
+  decay is inside the search, but the fit is only 1.4% better than a
+  constant. popmix now tests the fit against a constant (F on the 2
+  parameters the decay adds) and warns above p = 0.05 that the decay is
+  not a date (F = 0.65, p = 0.53 there; 5e-80 for ASW from YRI and CEU).
+  DATES's fit is tested the same way. Over that sweep everything else
+  agrees: 13 configurations, whose two sparse references share 5 to 38
+  SNPs with the admixed population, stop in both (rolloff aborts; popmix
+  needs 100), and nls fails on 6 left-out curves where popmix warns.
 - **`zdipcorrmode: NO` is ill-conditioned.** Its statistic is a
   likelihood-ratio chi-square, a difference of log-likelihoods that nearly
   cancel: one unit in the last place of a logarithm moves a bin by up to

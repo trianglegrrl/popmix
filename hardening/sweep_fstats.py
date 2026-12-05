@@ -73,6 +73,18 @@ def popmix_case(case: dict) -> dict:
     return {"f2": f2, "seconds": time.time() - started}
 
 
+NO_INFORMATIVE = "There are no informative SNPs!"
+
+
+def uninformative(f2, pops: list[str]) -> bool:
+    """Whether popmix's f2 blocks hold at most one SNP, or no SNP
+    polymorphic in the populations (every pair's f2 0 or undefined in every
+    block): admixtools2 stops with NO_INFORMATIVE below 2 polymorphic SNPs."""
+    if sum(f2.block_lengths) <= 1:
+        return True
+    return all(np.all(np.nan_to_num(f2.f2_per_block(a, b)) == 0) for i, a in enumerate(pops) for b in pops[i + 1:])
+
+
 def close(ours: float, theirs: float | None, rtol: float, atol: float = 0.0) -> bool:
     if theirs is None:  # admixtools2 writes NA (JSON null) for NaN
         return bool(np.isnan(ours))
@@ -85,9 +97,15 @@ def compare(case: dict, ours: dict, theirs: dict) -> tuple[int, list[dict]]:
     if "error" in theirs or "error" in ours:
         if "error" in theirs and "error" in ours:
             return 1, []
-        return 1, [{"what": "error", "popmix": ours.get("error", "ok"), "admixtools2": theirs.get("error", "ok")}]
+        d = {"what": "error", "popmix": ours.get("error", "ok"), "admixtools2": theirs.get("error", "ok")}
+        if theirs.get("error") == NO_INFORMATIVE and uninformative(ours["f2"], case["pops"]):
+            d["explained"] = "admixtools2 refuses fewer than 2 polymorphic SNPs (DEVIATIONS.md, admixtools2)"
+        return 1, [d]
     f2 = ours["f2"]
     n = 1
+    # a single block: jsonlite writes its length, and each pair's one f2, without the list
+    theirs["block_lengths"] = np.atleast_1d(theirs["block_lengths"]).tolist()
+    theirs["f2_blocks"] = {pair: np.atleast_1d(blocks).tolist() for pair, blocks in theirs["f2_blocks"].items()}
     if list(f2.block_lengths) != list(theirs["block_lengths"]):
         return 1, [{"what": "block_lengths", "popmix": sum(f2.block_lengths), "admixtools2":
                     sum(theirs["block_lengths"]), "blocks": [len(f2.block_lengths), len(theirs["block_lengths"])]}]
@@ -106,6 +124,14 @@ def compare(case: dict, ours: dict, theirs: dict) -> tuple[int, list[dict]]:
         return f2.fst(a, b, compat="admixtools2-2.0.10")
 
     tables = [("f2", 2, f2.f2), ("f3", 3, f2.f3), ("f4", 4, f2.f4), ("fst", 2, joint_fst)]
+    if isinstance(theirs["fst"], dict):  # fst() stopped: no block has every pair's FST. popmix's is NaN there
+        tables.pop()
+        for row in theirs["f2"]:
+            got = joint_fst(row["pop1"], row["pop2"])
+            n += 1
+            if got is not None and not np.isnan(got["est"]):  # None: no FST for the pair
+                bad.append({"what": "fst where admixtools2 stops", "pops": [row["pop1"], row["pop2"]],
+                            "popmix": got["est"], "admixtools2": theirs["fst"]["error"]})
     for name, k, stat in tables:
         for row in theirs[name]:
             pops = [row[f"pop{j + 1}"] for j in range(k)]
@@ -113,8 +139,11 @@ def compare(case: dict, ours: dict, theirs: dict) -> tuple[int, list[dict]]:
             n += 1
             for field, rtol, atol in (("est", EST_RTOL, EST_ATOL), ("se", SE_RTOL, 0.0)):
                 if not close(got[field], row.get(field), rtol, atol):
-                    bad.append({"what": f"{name} {field}", "pops": pops, "popmix": got[field],
-                                "admixtools2": row.get(field)})
+                    d = {"what": f"{name} {field}", "pops": pops, "popmix": got[field], "admixtools2": row.get(field)}
+                    if field == "se" and max(abs(got["est"]), abs(got["se"]), abs(row.get("est") or 0.0),
+                                             abs(row.get("se") or 0.0)) < EST_ATOL:
+                        d["explained"] = "an f-statistic of 0 whose SE is rounding noise under 1e-15 in both"
+                    bad.append(d)
     return n, bad
 
 
@@ -135,7 +164,8 @@ def main() -> None:
     workers = [subprocess.Popen(["Rscript", str(HERE / "sweep_fstats.R"), str(out / "cases.json"), str(out),
                                  str(w), str(args.workers)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True) for w in range(args.workers)]
-    summary = {"cases": 0, "statistics": 0, "disagreements": 0, "cases_disagreeing": 0, "both_errors": 0}
+    summary = {"cases": 0, "statistics": 0, "disagreements": 0, "explained": 0, "cases_disagreeing": 0,
+               "both_errors": 0}
     with (out / "disagreements.jsonl").open("w", encoding="utf-8") as log:
         for case in cases:
             ours = popmix_case(case)
@@ -146,16 +176,19 @@ def main() -> None:
                 time.sleep(2)
             time.sleep(0.5)  # let the writer finish
             theirs = json.loads(theirs_path.read_text(encoding="utf-8"))
-            n, bad = compare(case, ours, theirs)
+            n, found = compare(case, ours, theirs)
+            bad = [b for b in found if "explained" not in b]
             summary["cases"] += 1
             summary["statistics"] += n
             summary["disagreements"] += len(bad)
+            summary["explained"] += len(found) - len(bad)
             summary["cases_disagreeing"] += bool(bad)
             summary["both_errors"] += "error" in ours and "error" in theirs
-            for b in bad:
+            for b in found:
                 log.write(json.dumps({"case": case["name"], **b}) + "\n")
             log.flush()
-            state = "error in both" if "error" in ours and "error" in theirs else (f"{len(bad)} DISAGREE" if bad else "agree")
+            state = "error in both" if "error" in ours and "error" in theirs else (f"{len(bad)} DISAGREE" if bad else
+                                                                                 "agree")
             print(f"{case['name']} {len(case['pops'])} pops, {n} statistics: {state} "
                   f"(popmix {ours['seconds']:.1f}s, admixtools2 {theirs.get('seconds', 0):.0f}s)", flush=True)
     for w in workers:

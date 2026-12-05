@@ -317,11 +317,13 @@ fn random_start(n: usize, m: usize, k: usize, seed: u64) -> (Vec<f64>, Vec<f64>)
     (q, p)
 }
 
-fn check(geno: &PackedGenotypes, k: usize) -> Result<()> {
+/// K and the data checked: a fit of P needs 2 samples, a projection (Q at a
+/// given P, a sample at a time) 1.
+fn check(geno: &PackedGenotypes, k: usize, min_samples: usize) -> Result<()> {
     if k < 1 {
         return Err(PopmixError::parameter("K", "must be at least 1"));
     }
-    if geno.n_samples() < 2 || geno.n_snps() < 1 {
+    if geno.n_samples() < min_samples || geno.n_snps() < 1 {
         return Err(PopmixError::data(format!(
             "{} samples and {} SNPs: too few to fit",
             geno.n_samples(),
@@ -337,7 +339,7 @@ pub fn admixture(
     k: usize,
     options: &AdmixtureOptions,
 ) -> Result<AdmixtureFit> {
-    check(geno, k)?;
+    check(geno, k, 2)?;
     let (q, p) = random_start(geno.n_samples(), geno.n_snps(), k, options.seed);
     let d = Data {
         geno,
@@ -363,7 +365,7 @@ pub fn admixture_supervised(
     labels: &[Option<usize>],
     options: &AdmixtureOptions,
 ) -> Result<AdmixtureFit> {
-    check(geno, k)?;
+    check(geno, k, 2)?;
     if labels.len() != geno.n_samples() {
         return Err(PopmixError::DimensionMismatch {
             context: "supervised labels".to_string(),
@@ -374,7 +376,30 @@ pub fn admixture_supervised(
     if let Some(bad) = labels.iter().flatten().find(|&&l| l >= k) {
         return Err(PopmixError::out_of_range("label", *bad, k));
     }
+    let fixed: Vec<bool> = labels.iter().map(std::option::Option::is_some).collect();
+    let d = Data {
+        geno,
+        held_out: None,
+    };
+    let (q, p) = supervised_start(&d, k, labels, options.seed);
+    // the unlabeled samples' Q at the references' frequencies (convex),
+    // then everything from there
+    let start = fit(&d, q, p, k, Mode::FixedP, &fixed, options);
+    let from_references = fit(&d, start.q, start.p, k, Mode::Free, &fixed, options);
+    // and from a random start, which on a few sparse samples can end
+    // higher: the better of the two
     let (mut q, p) = random_start(geno.n_samples(), geno.n_snps(), k, options.seed);
+    hold_labeled(&mut q, k, labels);
+    let from_random = fit(&d, q, p, k, Mode::Free, &fixed, options);
+    Ok(if from_random.loglik > from_references.loglik {
+        from_random
+    } else {
+        from_references
+    })
+}
+
+/// Labeled samples' Q set to their population (within the bounds).
+fn hold_labeled(q: &mut [f64], k: usize, labels: &[Option<usize>]) {
     for (i, l) in labels.iter().enumerate() {
         if let Some(l) = l {
             for t in 0..k {
@@ -382,13 +407,44 @@ pub fn admixture_supervised(
             }
         }
     }
-    normalize_q(&mut q, k);
-    let fixed: Vec<bool> = labels.iter().map(std::option::Option::is_some).collect();
-    let d = Data {
-        geno,
-        held_out: None,
-    };
-    Ok(fit(&d, q, p, k, Mode::Free, &fixed, options))
+    normalize_q(q, k);
+}
+
+/// Where a supervised fit starts: labeled samples at their population, the
+/// others at equal proportions, and each population's P at the allele
+/// frequency of its labeled samples (0.5 at a SNP none of them has called;
+/// random for a population with no labeled sample). From random Q and P
+/// the unlabeled samples can settle in the wrong population, a local
+/// maximum far below the one the references point to.
+fn supervised_start(
+    d: &Data,
+    k: usize,
+    labels: &[Option<usize>],
+    seed: u64,
+) -> (Vec<f64>, Vec<f64>) {
+    let (n, m) = (d.geno.n_samples(), d.geno.n_snps());
+    let (_, mut p) = random_start(n, m, k, seed);
+    let mut q = vec![1.0 / k as f64; n * k];
+    hold_labeled(&mut q, k, labels);
+    let labeled: Vec<bool> = (0..k).map(|t| labels.contains(&Some(t))).collect();
+    p.par_chunks_mut(k).enumerate().for_each(|(j, row)| {
+        let mut copies = vec![0.0; k];
+        let mut called = vec![0.0; k];
+        for (i, l) in labels.iter().enumerate() {
+            if let (Some(l), Some(g)) = (l, d.g(j, i)) {
+                copies[*l] += f64::from(2 - g);
+                called[*l] += 2.0;
+            }
+        }
+        for t in (0..k).filter(|&t| labeled[t]) {
+            row[t] = if called[t] > 0.0 {
+                clamp(copies[t] / called[t])
+            } else {
+                0.5
+            };
+        }
+    });
+    (q, p)
 }
 
 /// Projection: Q of every sample with P fixed (SNPs x K, row-major), as
@@ -399,7 +455,7 @@ pub fn admixture_projection(
     k: usize,
     options: &AdmixtureOptions,
 ) -> Result<AdmixtureFit> {
-    check(geno, k)?;
+    check(geno, k, 1)?;
     if p.len() != geno.n_snps() * k {
         return Err(PopmixError::DimensionMismatch {
             context: "projection P".to_string(),

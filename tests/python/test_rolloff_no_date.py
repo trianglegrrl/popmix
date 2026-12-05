@@ -37,9 +37,15 @@ def test_a_fit_at_the_edge_of_the_search_warns_it_is_not_a_date():
             "curve determines no date: the 6000.0000 generations reported is not a date") in messages
 
 
-def test_a_fit_that_dates_the_admixture_does_not_warn():
+def test_the_small_simulations_curve_is_no_better_than_a_constant():
+    # 4 admixed samples on chromosomes 20-22: a nearly flat curve, on which
+    # nls's decay wanders from 0.14 to 150 generations (DEVIATIONS.md,
+    # ROLLOFF). A curve that dates the admixture does not warn
+    # (tests/python/test_decay_no_better_than_constant.py).
     messages = caught(lambda: pm.rolloff(SMALL, "Simulation.1", ["French", "Yoruba"]))
-    assert [m for m in messages if "not a date" in m] == []
+    assert [m for m in messages if "not a date" in m] == [
+        "ROLLOFF: the decay fits the LD curve no better than a constant does (F = 2.61, p = 0.08 over 91 bins), so "
+        "the curve shows no admixture LD to date: the 156.3285 generations reported is not a date"]
 
 
 def test_left_out_fits_that_give_no_date_are_named():

@@ -131,8 +131,34 @@ def explain(b: dict, theirs: dict) -> str:
     return ""
 
 
+SINGULAR_RTOL = 1e-6
+
+
+def singular_f3(f2, leaves: list[str]) -> tuple[int, int]:
+    """The blocks with every f3 of the graph's leaves (relative to the first)
+    defined, and the number of those statistics: with no more blocks than
+    statistics their jackknife covariance is singular."""
+    o, rest = leaves[0], leaves[1:]
+    defined = np.ones(len(f2.block_lengths), bool)
+    for i, a in enumerate(rest):
+        defined &= np.isfinite(f2.f2_per_block(o, a))
+        for b in rest[i + 1:]:
+            defined &= np.isfinite(f2.f2_per_block(a, b))
+    return int(defined.sum()), len(rest) * (len(rest) + 1) // 2
+
+
 def compare_graph(f2, g: dict, theirs: dict) -> list[dict]:
-    if "error" in theirs:
+    if "error" in theirs:  # no edge list to fit: popmix must refuse the same statistics
+        leaves = g["leaves"]
+        tree = [("R", leaves[0])] + [(f"n{i}" if i else "R", f"n{i + 1}") for i in range(len(leaves) - 2)] + \
+            [(f"n{i}" if i else "R", leaf) for i, leaf in enumerate(leaves[1:-1], 1)] + \
+            [(f"n{len(leaves) - 2}", leaves[-1])]
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                pm.qpgraph(f2, tree)
+        except Exception:  # an error in both
+            return []
         return [{"what": "graph error in admixtools2", "graph": g, "admixtools2": theirs["error"]}]
     edges = [tuple(e) for e in theirs["edges"]]
     weights = [float(w) for w in theirs["weights"]] or None
@@ -142,7 +168,12 @@ def compare_graph(f2, g: dict, theirs: dict) -> list[dict]:
         fixed = pm.qpgraph(f2, edges, admix_weights=weights).score
         fitted = pm.qpgraph(f2, edges).score
     if not close(fixed, theirs["score"], FIXED_RTOL, FIXED_ATOL):
-        bad.append({"what": "graph score at admixtools2's weights", "popmix": fixed, "admixtools2": theirs["score"]})
+        d = {"what": "graph score at admixtools2's weights", "popmix": fixed, "admixtools2": theirs["score"]}
+        blocks, stats = singular_f3(f2, g["leaves"])
+        if blocks <= stats and close(fixed, theirs["score"], SINGULAR_RTOL):
+            d["explained"] = (f"{stats} f3 statistics from {blocks} blocks: their covariance is singular and its "
+                              "regularized inverse amplifies rounding")
+        bad.append(d)
     if fitted > theirs["score"] * (1 + OPT_RTOL) + FIXED_ATOL:
         bad.append({"what": "graph fit worse than admixtools2's", "popmix": fitted, "admixtools2": theirs["score"]})
     return [{"graph": {"leaves": g["leaves"], "nadmix": g["nadmix"], "edges": edges}, **b} for b in bad]
@@ -157,22 +188,30 @@ def main() -> None:
     p.add_argument("--graphs", type=int, default=4)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--maxmiss", type=float, default=0.0)  # 1 for low-coverage pools (Q4), as qpAdm's allsnps
     args = p.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     pool = Path(f"{args.pool}.pool").read_text(encoding="utf-8").split()
     configs = draw(pool, args.pool, args.configs, args.models, args.graphs, random.Random(args.seed))
+    for cfg in configs:
+        cfg["maxmiss"] = args.maxmiss
     (out / "configs.json").write_text(json.dumps(configs, indent=1), encoding="utf-8")
     workers = [subprocess.Popen(["Rscript", str(HERE / "sweep_models.R"), str(out / "configs.json"), str(out),
                                  str(w), str(args.workers)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True) for w in range(args.workers)]
     summary: dict = {"configs": 0, "models": 0, "graphs": 0, "disagreements": 0, "explained": {},
-                     "model_errors_in_both": 0}
+                     "model_errors_in_both": 0, "f2_errors_in_both": 0}
     with (out / "disagreements.jsonl").open("w", encoding="utf-8") as log:
         for cfg in configs:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                f2 = pm.extract_f2(cfg["prefix"], cfg["pops"], pseudohaploid="admixtools2")
+            f2, f2_error = None, None
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    f2 = pm.extract_f2(cfg["prefix"], cfg["pops"], maxmiss=cfg["maxmiss"],
+                                       pseudohaploid="admixtools2")
+            except Exception as e:  # compared with admixtools2's error, never swallowed
+                f2_error = f"{type(e).__name__}: {e}"
             path = out / f"{cfg['name']}.R.json"
             while not path.exists():
                 if all(w.poll() is not None for w in workers) and not path.exists():
@@ -180,6 +219,16 @@ def main() -> None:
                 time.sleep(2)
             time.sleep(0.5)
             theirs = json.loads(path.read_text(encoding="utf-8"))
+            if f2_error or "error" in theirs:  # f2_from_geno stopped: no SNP passes maxmiss
+                summary["configs"] += 1
+                both = bool(f2_error) and "error" in theirs
+                summary["f2_errors_in_both"] += both
+                summary["disagreements"] += not both
+                if not both:
+                    log.write(json.dumps({"config": cfg["name"], "what": "f2 error", "popmix": f2_error or "ok",
+                                          "admixtools2": theirs.get("error", "ok")}) + "\n")
+                print(f"{cfg['name']}: f2 {'error in both' if both else 'error in one: DISAGREE'}", flush=True)
+                continue
             bad = []
             for m, t in zip(cfg["models"], theirs["models"], strict=True):
                 found = compare_model(f2, m, t)

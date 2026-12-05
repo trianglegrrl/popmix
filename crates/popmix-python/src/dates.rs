@@ -332,16 +332,38 @@ pub(crate) fn dates(
     crate::warnings::emit(|w| {
         popmix_core::warnings::check_source_alleles(&out.source1, out.source_alleles.0, w);
         popmix_core::warnings::check_source_alleles(&out.source2, out.source_alleles.1, w);
+        // the bins fit_exponential takes: from min_distance_cm, up to max_distance_cm
+        let fitted: Vec<usize> = out
+            .ld_bins
+            .iter()
+            .skip_while(|b| b.distance_cm < min_distance_cm)
+            .take_while(|b| b.distance_cm <= max_distance_cm)
+            .map(|b| b.n_pairs)
+            .collect();
+        popmix_core::warnings::check_empty_bins("DATES", &fitted, w);
         popmix_core::warnings::check_decay_fit(
             "DATES",
             out.fit.amplitude,
             out.fit.decay_rate,
             popmix_core::dates::decay_search_range(bin_width_cm),
+            // K, A and the decay: the fit is always affine from Python
+            popmix_core::warnings::FitTest::new(out.fit.r_squared, fitted.len(), 3),
             w,
         );
     })?;
     if jackknife {
         crate::warnings::emit(|w| {
+            let left_out: Vec<(String, f64, f64)> = out
+                .jackknife
+                .iter()
+                .map(|b| (b.chromosome.to_string(), b.amplitude, b.generations))
+                .collect();
+            popmix_core::warnings::check_jackknife_fits(
+                "DATES",
+                &left_out,
+                popmix_core::dates::decay_search_range(bin_width_cm),
+                w,
+            );
             popmix_core::warnings::check_chromosomes("DATES", out.n_chromosomes, w);
         })?;
     }

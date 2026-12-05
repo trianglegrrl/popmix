@@ -1,6 +1,6 @@
 """Q3: ROLLOFF, popmix against ROLLOFF (ADMIXTOOLS 7.0.2), on random configurations.
 
-Usage: python hardening/sweep_rolloff.py POOL_PREFIX OUT_DIR [--configs 24] [--seed 1] [--jobs 4]
+Usage: python hardening/sweep_rolloff.py POOL_PREFIX OUT_DIR [--configs 24] [--seed 1] [--jobs 4] [--sparse]
 
 Each configuration draws an admixed population from the pool's
 present-day genomes (.DG: diploid, fully called; ROLLOFF counts few SNP
@@ -24,6 +24,12 @@ its reason, and whether popmix warns its fit is no date), and a jackknife that d
 gives popmix's from popmix's own fits. Where rexpfit.r gives no date (nls
 fails, or stops at a singular gradient) popmix must warn that its fit is
 not a date.
+
+With --sparse (Q4, on hardening/ancient_pool.py's pool) one reference
+is a low-coverage population, each in turn (not .DG, under 10 samples, so chithresh is
+0: with 6 ROLLOFF and popmix both refuse it, as tests/python/
+test_rolloff_no_pairs.py checks) and each configuration takes 3 to 6
+autosomes; the dense configurations are the Q3 sweep's.
 
 Writes OUT_DIR/configs.json, OUT_DIR/disagreements.jsonl and
 OUT_DIR/summary.json, and prints a line per configuration.
@@ -76,11 +82,22 @@ def check_bins(ours: dict, theirs: list, label: str, zdipcorr: bool) -> None:
 MINPARENTCOUNT = 10
 
 
-def draw(sizes: dict[str, int], prefix: str, n: int, rng: random.Random) -> list[dict]:
+def draw(sizes: dict[str, int], prefix: str, n: int, rng: random.Random, sparse: bool = False) -> list[dict]:
     """`sizes`: the pool's populations and their sample counts."""
     configs = []
+    lows = rng.sample(sorted(p for p, k in sizes.items() if not p.endswith(".DG") and k < MINPARENTCOUNT),
+                      k=sum(1 for p, k in sizes.items() if not p.endswith(".DG") and k < MINPARENTCOUNT))
     for i in range(n):
         admixpop = rng.choice([p for p in sizes if p.endswith(".DG")])
+        if sparse:
+            low = lows[i % len(lows)]  # each in turn, so every low-coverage population is a reference
+            other = rng.choice([p for p in sizes if p not in (admixpop, low)])
+            chroms = sorted(rng.sample([str(c) for c in range(1, 23)], rng.randint(3, 6)), key=int)
+            params = {**generate_rolloff.PARAMS, "maxdis": rng.choice([0.1, 0.2]), "chithresh": 0.0,
+                      "zdipcorrmode": rng.choice(["YES", "NO"])}
+            configs.append({"name": f"rolloff{i:03d}", "prefix": prefix, "admixpop": admixpop,
+                            "refs": rng.sample([low, other], 2), "chromosomes": chroms, "params": params})
+            continue
         chroms = None if rng.random() < 0.5 else sorted(rng.sample([str(c) for c in range(1, 23)], rng.randint(3, 6)),
                                                          key=int)
         params = {**generate_rolloff.PARAMS, "maxdis": rng.choice([0.1, 0.2]), "chithresh": rng.choice([0.0, 6.0]),
@@ -187,13 +204,15 @@ def main() -> None:
     p.add_argument("--configs", type=int, default=24)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--sparse", action="store_true")
     args = p.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     pool = Path(f"{args.pool}.pool").read_text(encoding="utf-8").split()
     labels = [line.split()[2] for line in Path(f"{args.pool}.ind").read_text(encoding="utf-8").splitlines()]
     sizes = {p: labels.count(p) for p in pool}
-    configs = draw(sizes, str(Path(args.pool).resolve()), args.configs, random.Random(args.seed))
+    configs = draw(sizes, str(Path(args.pool).resolve()), args.configs, random.Random(args.seed),
+                   args.sparse)
     (out / "configs.json").write_text(json.dumps(configs, indent=1), encoding="utf-8")
     summary = {"configs": 0, "disagreements": 0, "configs_disagreeing": 0, "explained": 0, "errors_in_both": 0}
     with ThreadPoolExecutor(args.jobs) as ex, (out / "disagreements.jsonl").open("w", encoding="utf-8") as log:
