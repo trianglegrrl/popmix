@@ -35,8 +35,8 @@ def test_a_fit_at_the_edge_of_the_search_warns_it_is_not_a_date():
 
     messages = caught(run)
     assert result.fit.decay_rate < 0.00011
-    assert ("DATES: the best fit is at the edge of the decay searched (0.0001 to 20000 generations at this bin "
-            "width), so the LD curve determines no date: the 0.0001 generations reported is not a date") in messages
+    assert ("DATES: the best fit is at the edge of the decay searched (0.0001 to 20000 generations), "
+            "so the LD curve determines no date: the 0.0001 generations reported is not a date") in messages
 
 
 def test_a_fit_that_dates_the_admixture_does_not_warn():

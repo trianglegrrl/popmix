@@ -1079,7 +1079,7 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   listed twice was counted twice in silence (Han's f2 blocks off by up to
   15x); a sample file naming one twice is now refused at its line, keyed
   as each format keys samples (`sample_ids.rs`, `test_duplicate_samples.py`).
-- [ ] **Q3. Differential sweeps against the reference tools:** random
+- [x] **Q3. Differential sweeps against the reference tools:** random
   configurations drawn from real data (population quartets, qpAdm sources
   and outgroups, graphs, sample subsets, SNP filters), run in popmix and in
   admixtools2, smartpca, plink2, DATES, ADMIXTURE, compared at the CLAUDE.md
@@ -1113,6 +1113,25 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   PLINK 2 `--make-king-table`: every count and kinship agree; PLINK 2 gives
   10 pairs of ancient samples one SNP more among other samples than on
   their own (DEVIATIONS.md, PLINK 2, not reproduced).
+  *DATES done:* `hardening/sweep_dates.py`: 24 random configurations
+  (target and two sources, `maxdis`, mesh and exact mode) against DATES
+  v753: every LD table agrees; 108 fits differ where DATES's simplex stops
+  above popmix's minimum (DEVIATIONS.md). Found: popmix reported a date
+  where the curve gives none; it now warns.
+  *ROLLOFF done:* `hardening/sweep_rolloff.py`: 24 random configurations
+  against rolloff 7.0.2 and rexpfit.r: every bin and every fit nls
+  completes agree. Found: popmix fitted the zeros rolloff writes when no
+  SNP pair passes its filters (now an error that names `minparentcount`);
+  it counted a chromosome with no pairs in the jackknife; its decay search
+  ended at 500 generations where nls fitted 921 (now to 6000 at 0.5 cM,
+  with a warning at either end); a jackknife built from left-out fits
+  that give no date now warns. 4 left-out fits where nls fails and popmix
+  fits are explained (DEVIATIONS.md).
+  *ADMIXTURE done:* `hardening/sweep_admixture.py`: 40 random
+  configurations (unsupervised, supervised, projection) against ADMIXTURE
+  1.3.0: the likelihood and every projection agree; in 5 small
+  pseudo-haploid sets popmix stops at a lower local maximum than
+  ADMIXTURE (DEVIATIONS.md; `seed` now documents running several).
 - [ ] **Q4. Real ancient DNA:** pseudohaploid samples with 5-50k SNPs,
   transitions only, blocks with no data for a population (singular qpAdm
   covariance, qpGraph that never converges, DATES on a sparse chromosome);

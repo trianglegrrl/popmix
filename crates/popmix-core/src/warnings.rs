@@ -60,6 +60,13 @@ pub enum Warning {
         generations: f64,
         range: (f64, f64),
     },
+    /// Leave-one-chromosome-out fits that determine no date (as
+    /// [`Warning::LdRisesWithDistance`] or [`Warning::DecayAtSearchEdge`]),
+    /// from which the jackknife is built (hardening/sweep_rolloff.py).
+    UndatedJackknifeFits {
+        tool: String,
+        chromosomes: Vec<String>,
+    },
     /// Samples without a heterozygous call in KING-robust, whose kinship
     /// is minus infinity (TASKS.md G11).
     KingWithoutHeterozygotes { samples: Vec<String> },
@@ -188,23 +195,49 @@ pub fn check_source_alleles(source: &str, mean_alleles: f64, warn: &mut dyn FnMu
 }
 
 /// Warn when an LD-decay fit gives no date: its ancestry LD rises with
-/// distance, or its decay is at the edge of the range searched.
+/// distance, or its decay is at the edge of the range searched (DATES:
+/// `dates::decay_search_range`; ROLLOFF: `rolloff_decay_range`).
 pub fn check_decay_fit(
     tool: &str,
     amplitude: f64,
     generations: f64,
-    bin_size_cm: f64,
+    (lo, hi): (f64, f64),
     warn: &mut dyn FnMut(Warning),
 ) {
-    let (lo, hi) = crate::dates::decay_search_range(bin_size_cm);
     let tool = tool.to_string();
     if amplitude <= 0.0 {
         warn(Warning::LdRisesWithDistance { tool, generations });
-    } else if generations <= lo * (1.0 + 1e-6) || generations >= hi * (1.0 - 1e-6) {
+    } else if at_edge(generations, (lo, hi)) {
         warn(Warning::DecayAtSearchEdge {
             tool,
             generations,
             range: (lo, hi),
+        });
+    }
+}
+
+fn at_edge(generations: f64, (lo, hi): (f64, f64)) -> bool {
+    generations <= lo * (1.0 + 1e-6) || generations >= hi * (1.0 - 1e-6)
+}
+
+/// Warn when leave-one-chromosome-out fits, each `(chromosome, amplitude,
+/// generations)`, determine no date as [`check_decay_fit`] judges one:
+/// the jackknife built from them is then no measure of the date's error.
+pub fn check_jackknife_fits(
+    tool: &str,
+    fits: &[(String, f64, f64)],
+    range: (f64, f64),
+    warn: &mut dyn FnMut(Warning),
+) {
+    let chromosomes: Vec<String> = fits
+        .iter()
+        .filter(|(_, a, g)| *a <= 0.0 || at_edge(*g, range))
+        .map(|(c, _, _)| c.clone())
+        .collect();
+    if !chromosomes.is_empty() {
+        warn(Warning::UndatedJackknifeFits {
+            tool: tool.to_string(),
+            chromosomes,
         });
     }
 }
@@ -359,8 +392,15 @@ impl fmt::Display for Warning {
             } => write!(
                 f,
                 "{tool}: the best fit is at the edge of the decay searched ({lo:.4} to {hi:.0} \
-                 generations at this bin width), so the LD curve determines no date: the \
+                 generations), so the LD curve determines no date: the \
                  {generations:.4} generations reported is not a date"
+            ),
+            Warning::UndatedJackknifeFits { tool, chromosomes } => write!(
+                f,
+                "{tool}: with chromosome {} left out the curve determines no date (its LD rises \
+                 with distance, or its best fit is at the edge of the decay searched), so the \
+                 jackknife built from those fits does not measure the date's error",
+                chromosomes.join(", ")
             ),
             Warning::KingWithoutHeterozygotes { samples } => {
                 let shown: Vec<&str> = samples.iter().take(5).map(String::as_str).collect();
@@ -536,7 +576,7 @@ mod tests {
     fn a_decay_fit_warns_when_ld_rises_with_distance() {
         // hardening/sweep_dates.py dates014: France_Mesolithic.AG from
         // France_Magdalenian.AG and Orcadian.DG, amplitude -5.76
-        let warned = collect(|w| check_decay_fit("DATES", -5.76, 1e-4, 0.1, w));
+        let warned = collect(|w| check_decay_fit("DATES", -5.76, 1e-4, (0.01, 500.0), w));
         assert_eq!(
             warned[0].to_string(),
             "DATES: the fitted ancestry LD rises with distance instead of decaying, so the data \
@@ -549,12 +589,12 @@ mod tests {
     fn a_decay_fit_warns_at_either_edge_of_its_search_range() {
         let (lo, hi) = crate::dates::decay_search_range(0.1);
         for g in [lo, hi] {
-            let warned = collect(|w| check_decay_fit("DATES", 1e-3, g, 0.1, w));
+            let warned = collect(|w| check_decay_fit("DATES", 1e-3, g, (lo, hi), w));
             assert_eq!(
                 warned[0].to_string(),
                 format!(
                     "DATES: the best fit is at the edge of the decay searched ({lo:.4} to {hi:.0} \
-                     generations at this bin width), so the LD curve determines no date: the {g:.4} \
+                     generations), so the LD curve determines no date: the {g:.4} \
                      generations reported is not a date"
                 )
             );
@@ -564,7 +604,30 @@ mod tests {
     #[test]
     fn a_decay_fit_inside_its_range_with_ld_decaying_does_not_warn() {
         assert_eq!(
-            collect(|w| check_decay_fit("DATES", 1e-3, 50.0, 0.1, w)),
+            collect(|w| check_decay_fit("ROLLOFF", 1e-3, 50.0, (0.01, 6000.0), w)),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn jackknife_fits_that_give_no_date_are_named() {
+        // hardening/sweep_rolloff.py rolloff002: chromosome 1 left out at
+        // the edge, 11 rising; 21 dates
+        let fits = [
+            ("1".to_string(), -1.3e11, 6000.0),
+            ("11".to_string(), -383.0, 2073.0),
+            ("21".to_string(), 0.02, 40.0),
+        ];
+        let warned = collect(|w| check_jackknife_fits("ROLLOFF", &fits, (0.01, 6000.0), w));
+        assert_eq!(
+            warned[0].to_string(),
+            "ROLLOFF: with chromosome 1, 11 left out the curve determines no date (its LD rises \
+             with distance, or its best fit is at the edge of the decay searched), so the \
+             jackknife built from those fits does not measure the date's error"
+        );
+        assert_eq!(warned.len(), 1);
+        assert_eq!(
+            collect(|w| check_jackknife_fits("ROLLOFF", &fits[2..], (0.01, 6000.0), w)),
             vec![]
         );
     }

@@ -455,6 +455,27 @@ pub fn rolloff(
             t.merge(b);
         }
     }
+    // with no pair in any bin ROLLOFF writes zeros and its fit fails
+    if total.iter().take(out_bins).all(|t| t.s0 == 0.0) {
+        let hint = if options.chithresh > 0.001 {
+            format!(
+                " (with chithresh above 0 a pair also needs minparentcount ({}) samples of each \
+                 reference called at both SNPs; the references have {} and {} samples)",
+                options.minparentcount,
+                ref_a.n_samples(),
+                ref_b.n_samples()
+            )
+        } else {
+            String::new()
+        };
+        let message = format!(
+            "ROLLOFF found no SNP pairs within maxdis ({} Morgans) that pass its filters, among {} \
+             SNPs: there is no LD curve to fit{hint}",
+            options.maxdis,
+            used.len()
+        );
+        return Err(PopmixError::data(message));
+    }
     let summarize = |sums: &[CorrSums], first: &dyn Fn(usize, &CorrSums) -> f64| -> RolloffBins {
         let mut out = RolloffBins {
             d: Vec::with_capacity(out_bins),
@@ -473,6 +494,13 @@ pub fn rolloff(
         out
     };
     let bins = summarize(&total, &|_, s| s.s12 / (s.s11 + 1e-10).sqrt());
+    // a chromosome without pairs has no curve, and its left-out curve is
+    // the full one: ROLLOFF leaves it out of the jackknife
+    let (chroms, per_chrom): (Vec<_>, Vec<_>) = chroms
+        .into_iter()
+        .zip(per_chrom)
+        .filter(|(_, c)| c.iter().take(out_bins).any(|b| b.s0 > 0.0))
+        .unzip();
     let jackknife = per_chrom
         .iter()
         .map(|c| {
@@ -499,9 +527,23 @@ pub struct RolloffFit {
     pub rss: f64,
 }
 
+/// The decays (generations) [`fit_rolloff`] searches for bins at `d_cm`
+/// fitted over lval..=hval cM: from 0.01, where the curve is a line over
+/// any fitting range, to where the exponential has fallen by e^30 (1e-13)
+/// at the nearest fitted bin, past which the model is a constant plus a
+/// spike there. A best fit at either end determines no date.
+pub fn rolloff_decay_range(d_cm: &[f64], lval: f64, hval: f64) -> (f64, f64) {
+    let nearest = d_cm
+        .iter()
+        .filter(|d| **d >= lval && **d <= hval && **d > 0.0)
+        .fold(f64::INFINITY, |m, d| m.min(*d));
+    (0.01, 30.0 / (nearest / 100.0))
+}
+
 /// Least squares C + A exp(-m d) over the bins with lval <= d <= hval
-/// (cM, as rexpfit.r), m within (0, 500]: for each m, C and A in closed
-/// form; m by a grid then golden-section search.
+/// (cM, as rexpfit.r), m within [`rolloff_decay_range`]: for each m, C and
+/// A in closed form; m by a logarithmic grid (about 850 points per factor
+/// of ten, as before) then golden-section search.
 pub fn fit_rolloff(d_cm: &[f64], y: &[f64], lval: f64, hval: f64) -> RolloffFit {
     let pts: Vec<(f64, f64)> = d_cm
         .iter()
@@ -534,8 +576,10 @@ pub fn fit_rolloff(d_cm: &[f64], y: &[f64], lval: f64, hval: f64) -> RolloffFit 
         }
     };
     // a fine logarithmic grid, then golden-section refinement around the best
-    let grid: Vec<f64> = (0..=4000)
-        .map(|k| 0.01 * (500.0f64 / 0.01).powf(f64::from(k) / 4000.0))
+    let (lo, hi) = rolloff_decay_range(d_cm, lval, hval);
+    let points = ((hi / lo).log10() * 850.0).ceil() as u32;
+    let grid: Vec<f64> = (0..=points)
+        .map(|k| lo * (hi / lo).powf(f64::from(k) / f64::from(points)))
         .collect();
     let best = grid
         .iter()
@@ -606,5 +650,31 @@ mod tests {
         let f = fit_rolloff(&d, &y, 0.5, 100.0);
         assert!((f.decay - 25.0).abs() < 1e-6, "{}", f.decay);
         assert!((f.amplitude - 0.03).abs() < 1e-9 && (f.affine - 0.002).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_fit_finds_a_decay_older_than_500_generations() {
+        // hardening/sweep_rolloff.py rolloff011: nls fitted 921 generations,
+        // with a lower residual than popmix's 500 at the edge of its search
+        let d: Vec<f64> = (1..=100).map(|k| f64::from(k) * 0.1 - 0.05).collect();
+        let y: Vec<f64> = d
+            .iter()
+            .map(|x| 0.0003 + 0.37 * (-921.0 * x / 100.0).exp())
+            .collect();
+        let f = fit_rolloff(&d, &y, 0.5, 100.0);
+        assert!((f.decay - 921.0).abs() < 1e-6, "{}", f.decay);
+    }
+
+    #[test]
+    fn the_decays_searched_end_where_the_nearest_bin_has_decayed_by_e30() {
+        let d = [0.05, 0.15, 0.45, 0.55, 0.65];
+        assert_eq!(
+            rolloff_decay_range(&d, 0.5, 100.0),
+            (0.01, 30.0 / (0.55 / 100.0))
+        );
+        assert_eq!(
+            rolloff_decay_range(&d, 0.0, 100.0),
+            (0.01, 30.0 / (0.05 / 100.0))
+        );
     }
 }

@@ -216,6 +216,10 @@ when a fit's LD rises with distance or its decay is at either edge of the
 search: the date it reports is not a date. DATES prints one with no
 warning.
 
+Over the sweep's 24 configurations nothing else differs: 108 fits (all
+data or a chromosome left out, in 6 configurations) are DATES's simplex
+stopping above popmix's minimum, and the rest agree.
+
 ## admixtools2
 
 `Admixtools2Compat` in `crates/popmix-core/src/qpadm/compat.rs`;
@@ -831,6 +835,19 @@ agrees to 1e-4), with Q up to 3.4e-4 apart; its Q is then the maximum given
 its own P, as projection on that P confirms. With P fixed (projection) the
 problem is convex and the two agree to the printed precision.
 
+`hardening/sweep_admixture.py` (40 random configurations on AADR v66.p1:
+2 to 5 populations, modern and ancient, K = 2 or 3; 10 unsupervised, 15
+supervised, 15 projections) agrees everywhere on the likelihood (at
+ADMIXTURE's Q and P) and on every projection. In 5 configurations (4
+supervised, 1 unsupervised) popmix stops at a lower maximum than
+ADMIXTURE, by 60 to 1,450 log-likelihood units. These are small sets of
+mostly pseudo-haploid samples, where almost every Q is at a bound and
+each assignment of samples to clusters is its own local maximum: popmix's
+Q is the maximum at its own P, other random starts end at other maxima
+(for the unsupervised one, at least 4 of 20 starts end above ADMIXTURE's), and
+ADMIXTURE has one start too. With few samples, run several seeds and keep
+the highest log-likelihood.
+
 ## ROLLOFF (ADMIXTOOLS 7.0.2)
 
 Checked against rolloff from ADMIXTOOLS 7.0.2, with its curves fit by
@@ -851,7 +868,13 @@ rexpfit.r's method and its weighted jackknife by dowtjack, as expfit.sh.
   can leave the range, or stop anywhere along a nearly flat curve (the 4
   admixed samples of `family`, chromosomes 20-22: decays from 0.14 to 150
   generations over the full data and each chromosome left out).
-  popmix's least-squares fit keeps the decay within (0, 500], so the two
+  popmix's least-squares fit searches every decay from 0.01 generations to
+  the one at which the nearest fitted bin has decayed by e^-30 (6000
+  generations with the first bin at 0.5 cM), so it finds nls's minimum
+  wherever nls finds one (a 921-generation fit in
+  `hardening/sweep_rolloff.py`, past DEoptim's 500), and it warns when the
+  minimum is at either end of that range or the LD rises with distance:
+  the decay reported is then not a date. The two
   agree where the curve determines a date (`aadr_asw`). There nls stops at
   its convergence tolerance on a flat ridge of the affine term and the
   amplitude: popmix's fits have a smaller squared error in every case (all
@@ -866,6 +889,38 @@ rexpfit.r's method and its weighted jackknife by dowtjack, as expfit.sh.
   chromosomes its weights and estimates are misaligned. popmix weights each
   chromosome present by its SNPs, as wtjack.pl intends, and the reference
   is generated the same way.
+- **`minparentcount` with `chithresh`.** With `chithresh` above 0 rolloff
+  uses a pair of SNPs only when `minparentcount` (10) samples of each
+  reference are called at both, so references of fewer samples (most
+  ancient populations) leave no pairs at all. rolloff then writes zeros
+  and expfit.sh's fit fails; popmix matches the filter and stops with an
+  error that names it.
+- **A chromosome with no pairs is not in the jackknife.** rolloff leaves
+  it out, and so does popmix.
+
+### Differences, not reproduced
+
+Found by `hardening/sweep_rolloff.py` (24 random configurations on AADR
+v66.p1: a modern admixed population, two references, chromosome subsets,
+`maxdis`, `chithresh` 0 and 6, `zdipcorrmode` YES and NO), in which every
+bin of every curve and every fit rexpfit.r completes agree.
+
+- **nls fails where popmix fits.** rexpfit.r's nls stops with an error
+  (a singular gradient) on some curves, so expfit.sh gives no fit for
+  them and no jackknife. popmix's least squares always has a minimum. In
+  the sweep this happened for 4 curves with a chromosome left out: for 3
+  popmix warns that the fit is no date (LD rising with distance, or the
+  minimum at the end of the decays searched) and names the chromosomes
+  whose left-out fits are such, since a jackknife built from them does not
+  measure the date's error; the fourth it dates.
+- **`zdipcorrmode: NO` is ill-conditioned.** Its statistic is a
+  likelihood-ratio chi-square, a difference of log-likelihoods that nearly
+  cancel: one unit in the last place of a logarithm moves a bin by up to
+  4e-7, relative (measured in popmix by changing how the logarithm is
+  computed; reordering the sums moves it 1e-12). popmix and rolloff
+  differ there by up to 9e-8, relative, so the sweep compares these
+  curves at 1e-6 of the column's largest value; `zdipcorrmode: YES`, the
+  default, agrees at the golden tests' tolerance.
 
 
 ## ADMIXTOOLS 7.0.2 (qpAdm)

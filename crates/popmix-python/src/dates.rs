@@ -336,7 +336,7 @@ pub(crate) fn dates(
             "DATES",
             out.fit.amplitude,
             out.fit.decay_rate,
-            bin_width_cm,
+            popmix_core::dates::decay_search_range(bin_width_cm),
             w,
         );
     })?;

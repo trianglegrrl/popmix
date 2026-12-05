@@ -132,6 +132,25 @@ pub fn rolloff_py(
         _ => None,
     };
     crate::warnings::emit(|w| {
+        popmix_core::warnings::check_decay_fit(
+            "ROLLOFF",
+            fit.amplitude,
+            fit.decay,
+            popmix_core::rolloff_decay_range(&d_cm(&out.bins), lval, hval),
+            w,
+        );
+        let left_out: Vec<(String, f64, f64)> = out
+            .chromosomes
+            .iter()
+            .zip(&jfits)
+            .map(|(c, f)| (c.clone(), f.amplitude, f.decay))
+            .collect();
+        popmix_core::warnings::check_jackknife_fits(
+            "ROLLOFF",
+            &left_out,
+            popmix_core::rolloff_decay_range(&d_cm(&out.bins), lval, hval),
+            w,
+        );
         popmix_core::warnings::check_chromosomes("ROLLOFF", out.chromosomes.len(), w);
     })?;
 

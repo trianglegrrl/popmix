@@ -101,7 +101,9 @@ def admixture(
         the fit whose P is given as ``fixed_p``. Otherwise SNPs with no
         genotype in any sample are left out.
     seed
-        Seed for the random start (and the folds).
+        Seed for the random start (and the folds). The likelihood can have
+        several local maxima, most often with few samples: run a few seeds
+        and keep the result with the highest ``loglik``.
     tolerance
         Stop when the log-likelihood improves by less than this (ADMIXTURE
         ``-C``).

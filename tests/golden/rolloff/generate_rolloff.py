@@ -114,6 +114,8 @@ def reference(cfg: dict, params: dict) -> dict:
         hi = run_rolloff(BIN / "rolloff-hiprec", cfg, params, work, "hiprec")
         st = run_rolloff(BIN / "rolloff-stock", cfg, params, work, "stock")
         bins, stock_bins = parse(hi), parse(st)
+        if all(r[4] == 0 for r in bins):
+            raise ValueError("rolloff counted no SNP pairs: every bin is zero, and no fit follows")
         assert len(bins) == len(stock_bins)
         for h, s in zip(bins, stock_bins):  # noqa: B905
             assert all(abs(a - b) <= 5e-7 + 1e-12 * abs(a) for a, b in zip(h[1:4], s[1:4])), (h, s)  # noqa: B905
@@ -125,17 +127,20 @@ def reference(cfg: dict, params: dict) -> dict:
         full_fit = fit(hi)
         jack_fits = {c: fit(work / f"hiprec.out:{c}") for c in jack}
         snp_counts = Counter(line.split()[1] for line in Path(cfg["prefix"] + ".snp").read_text(encoding="utf-8").splitlines())
-        if full_fit[2] is None:
-            # nls failed: rexpfit.r itself stops on the curve, and no date
-            # or jackknife comes out of expfit.sh
-            try:
-                rexpfit_stock(hi, work)
-                raise AssertionError("rexpfit.r fits a curve rexpfit_full.R cannot")
-            except subprocess.CalledProcessError:
-                jackknife = None
+        try:
+            stock = rexpfit_stock(hi, work)
+        except subprocess.CalledProcessError:
+            stock = None
+        if stock is None:
+            # rexpfit.r stops on the curve: nls failed, or it ended at a
+            # singular gradient (rolloff014 of hardening/sweep_rolloff.py:
+            # 23689 generations, a spike at the first bin, where summary()
+            # cannot invert the gradient), so expfit.sh gives no date or
+            # jackknife
+            jackknife = None
         else:
-            assert abs(rexpfit_stock(hi, work) - full_fit[2]) <= 5e-8 * abs(full_fit[2]) + 1e-12, \
-                "rexpfit.r disagrees"
+            assert full_fit[2] is not None, "rexpfit.r fits a curve rexpfit_full.R cannot"
+            assert abs(stock - full_fit[2]) <= 5e-8 * abs(full_fit[2]) + 1e-12, "rexpfit.r disagrees"
             jackknife = dowtjack(work, jack, jack_fits, snp_counts, full_fit[2])
         n_used = re.search(r"snps processes \(outer \+ inner loop\) (\d+) (\d+)", (work / "hiprec.log").read_text(encoding="utf-8"))
     return {
@@ -145,6 +150,7 @@ def reference(cfg: dict, params: dict) -> dict:
         "bins": bins, "jackknife_bins": jack, "fit": full_fit, "jackknife_fits": jack_fits,
         "snp_weights": {c: snp_counts[c] for c in jack},
         "jackknife": jackknife,
+        "dated": stock is not None,
         "pairs_visited": [int(n_used.group(1)), int(n_used.group(2))],
     }
 

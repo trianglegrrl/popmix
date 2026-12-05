@@ -79,7 +79,10 @@ pub use qpgraph::{
     GraphSearchMethod, GraphSearchOptions, GraphSearchResult, NodeId, QpGraphEdge, QpGraphF3,
     QpGraphOptions, QpGraphResult, QpGraphStart, ScoredGraph,
 };
-pub use rolloff::{fit_rolloff, rolloff, RolloffBins, RolloffFit, RolloffOptions, RolloffResult};
+pub use rolloff::{
+    fit_rolloff, rolloff, rolloff_decay_range, RolloffBins, RolloffFit, RolloffOptions,
+    RolloffResult,
+};
 pub use sfs::{joint_sfs, projected_sfs, JointSfsCompat, JointSfsSnps, SfsSummary, Spectrum};
 pub use threading::init_thread_pool;
 pub use warnings::Warning;
