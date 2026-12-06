@@ -1223,7 +1223,21 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   5 outlier rounds) took 363 s in popmix and 6,542 s in smartpca 7.2.1 on
   the same machine; the same 141 outliers, eigenvalues and coordinates
   equal to the precision smartpca prints.
-- [ ] **Q7. Published results replicated:** headline qpAdm and qpGraph
+- [x] **Q7. Published results replicated:** headline qpAdm and qpGraph
   models from Haak et al. 2015 and Lazaridis et al. 2016 on AADR, against
   the published tables within what the change of data release allows.
+  *Done* (`docs/replication.md`, `hardening/replicate/replicate.py`): the
+  papers' individuals by ID in AADR v66.p1's Human Origins release; Haak's
+  21 SI10 models (7 targets x 3 outgroup sets) and Table S10.5's
+  alternatives, Lazaridis's 13 Table S7.25 models and Fig. S4.11's graph,
+  each in popmix and admixtools2 on the same files. The two tools agree to
+  3.4e-12 on every model and to the digit on the graph. 33 of 34 published
+  proportions are within 2 combined SE (Corded Ware 0.744 +- 0.051 Yamnaya,
+  published 0.764 +- 0.066); the one past it, Iran_ChL, moves weight
+  between collinear Iran_N and CHG (their sum 0.791, published 0.798). The
+  published verdict at p 0.05 holds in 13 of 17; the 4 that fall below use
+  WHG, of whose 3 individuals AADR holds 1. Kharia and Onge are not in the
+  public AADR, and 21 of the papers' individuals are not found by ID. The
+  graph's EHG admixture is the reverse of the figure as read by eye;
+  whether the reading or the data is why is not settled.
 

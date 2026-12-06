@@ -98,7 +98,9 @@ relative 1e-10, standard errors and qpAdm weights to 1e-6):
 [TESTING.md](TESTING.md) lists every check. Where an original tool has a
 bug, popmix fixes it and a `--compat` option reproduces the original;
 [DEVIATIONS.md](DEVIATIONS.md) describes each one, with the runs that show
-it.
+it. [docs/replication.md](docs/replication.md) reruns published models (Haak
+et al. 2015, Lazaridis et al. 2016) on AADR: 33 of 34 published admixture
+proportions come back within two standard errors.
 
 The statistics are only as good as the model behind them. A qpAdm model
 that isn't rejected isn't proven (popmix lists the simpler models that fit
