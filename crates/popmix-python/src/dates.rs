@@ -290,7 +290,13 @@ pub(crate) fn dates(
                 pops.push(p.clone());
             }
         }
+        // the map checked before the genotypes are read, where the SNPs
+        // can be read alone
+        if let Some(snps) = snps_alone(prefix)? {
+            popmix_core::genotypes::require_genetic_map("DATES", prefix, &snps)?;
+        }
         let geno = read_populations(prefix, &pops)?;
+        popmix_core::genotypes::require_genetic_map("DATES", prefix, geno.snps())?;
 
         let mut opts = popmix_core::DatesOptions::default();
         opts.ld_options.qbin = qbin;
@@ -368,4 +374,23 @@ pub(crate) fn dates(
         })?;
     }
     Ok(out)
+}
+
+/// The SNPs of `prefix` read from its .bim or .snp file alone, without its
+/// genotypes; None for a VCF, whose SNPs come with them.
+fn snps_alone(prefix: &str) -> PyResult<Option<Vec<popmix_core::Snp>>> {
+    if popmix_io::dataset::vcf_path(prefix).is_some() {
+        return Ok(None);
+    }
+    let bim = format!("{prefix}.bim");
+    if std::path::Path::new(&bim).exists() {
+        return Ok(Some(popmix_io::plink::read_bim_file(
+            std::path::Path::new(&bim),
+        )?));
+    }
+    let snp = format!("{prefix}.snp");
+    if std::path::Path::new(&snp).exists() {
+        return Ok(Some(popmix_io::eigenstrat::read_snp_file(snp)?));
+    }
+    Ok(None)
 }

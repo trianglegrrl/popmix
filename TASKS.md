@@ -1186,10 +1186,43 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   disagree at more than 10% of shared SNPs (38% and 39% here, 0.06% on
   one build) and says to lift one file over. SGDP is covered as AADR's
   267 SGDP genomes (`S_*.DG`); no separate SGDP release was merged.
-- [ ] **Q6. Full scale and profiling:** all of AADR v66.p1 1240K (~17k
+- [x] **Q6. Full scale and profiling:** all of AADR v66.p1 1240K (~17k
   individuals) and 1000G 30x (~80M sites, GRCh38): peak memory, streaming,
   thread scaling and time for every command next to the reference tools;
   a regression budget in the benchmarks (section E).
+  *Done, trimmed:* `hardening/fullscale.py` ran every command on all of
+  AADR (23,089 samples, 1,233,013 SNPs, TGENO) and on the genome-wide 30x
+  calls (3,202 samples, 61.6M biallelic SNPs), each alone on a GCP
+  c3-standard-44 (`benchmarks/results/gcp-c3-standard-44-2026-12-06-
+  fullscale.md`); the numbers are the regression budget
+  (`hardening/fullscale_budget.json`, `fullscale.py --budget`: 1.5 x the
+  time, 1.25 x the memory). The full timing next to every reference tool,
+  and thread-scaling curves, are GitHub issue #1.
+  *Found and fixed:* AADR's own TGENO file was read whole into memory by
+  every command that reads genotypes, transposed one genotype at a time
+  (`samples` 882 s and 33.6 GB, now 85 s and 6.4 GB; f2 for 497 groups 51
+  GB, now 6.6 GB): it is streamed, and each sample's ploidy found from its
+  record. `.vcf.gz` output was plain gzip on one thread (over an hour for
+  AADR): now BGZF on the thread pool (288 s), which bcftools indexes. f2
+  blocks of AADR's 497 groups of 10 or more samples kept 240 of 1,150,639
+  SNPs (maxmiss 0) and qpAdm fitted on them without a word: extraction now
+  warns when it keeps less than 10% of the SNPs read. READ on the 19,119
+  ancient samples ran out of 172 GB holding every pair's window P0s until
+  the median was known: two passes now (100 min, 144 GB, most of it the
+  Python table of 183M pairs). `info` on a VCF packed it whole to count it
+  (52 GB, now 0.2 GB). DATES and ROLLOFF on SNPs with no genetic map (a
+  converted VCF's) ran on every pair at 0 cM (DATES 60 GB in 15 minutes):
+  they now refuse it. All 3,898 groups at maxmiss 1 kept SNPs but no block
+  (every block has two single samples with no SNP in common), then said no
+  SNP passed and left 79 GB of arrays: the message now says why, and the
+  arrays are removed.
+  *Known limits:* a VCF is held whole, packed (the 30x genome: 59 GB to
+  convert); READ's 183M-pair table goes through Python; PCA on 61.6M SNPs
+  takes about 4 hours (prune first).
+  *Next to smartpca:* PCA on all of AADR (3,829 samples, 19,119 projected,
+  5 outlier rounds) took 363 s in popmix and 6,542 s in smartpca 7.2.1 on
+  the same machine; the same 141 outliers, eigenvalues and coordinates
+  equal to the precision smartpca prints.
 - [ ] **Q7. Published results replicated:** headline qpAdm and qpGraph
   models from Haak et al. 2015 and Lazaridis et al. 2016 on AADR, against
   the published tables within what the change of data release allows.

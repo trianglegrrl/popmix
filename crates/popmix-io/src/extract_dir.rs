@@ -1,6 +1,7 @@
 //! f2 blocks extracted straight into an f2 directory (TASKS.md F4), as
-//! admixtools2's `extract_f2(pref, outdir)`: from a dataset read in place,
-//! one chromosome's frequency table and blocks are held at a time, so the
+//! admixtools2's `extract_f2(pref, outdir)`: from a dataset read in place
+//! (or a TGENO, a chromosome's records at a time), one chromosome's
+//! frequency table and blocks are held at a time, so the
 //! memory no longer grows with every block of every pair. The directory is
 //! the same bytes as `write_f2_blocks` of `extract_f2`'s blocks.
 
@@ -8,8 +9,9 @@ use std::path::Path;
 
 use popmix_core::{BlockDefinition, F2Blocks, PopulationId, Result, Warning};
 
-use crate::dataset::open_mapped;
-use crate::extract::{check_options, in_memory, refuse_no_snps, ExtractOptions, MappedRuns};
+use crate::extract::{
+    check_options, in_memory, open_runs, refuse_no_snps, snps_read, warn_snps_kept, ExtractOptions,
+};
 use crate::f2_stream::F2DirWriter;
 use crate::write_f2_blocks;
 
@@ -24,13 +26,12 @@ pub fn extract_f2_to_dir(
 ) -> Result<usize> {
     check_options(opts)?;
     let pops: Vec<&str> = opts.populations.iter().map(String::as_str).collect();
-    let Some(mapped) = open_mapped(prefix, warn)? else {
+    let Some(m) = open_runs(prefix, opts, &pops, warn)? else {
         let blocks = in_memory(prefix, opts, &pops, warn)?;
         refuse_no_snps(blocks.n_blocks(), opts)?;
         write_f2_blocks(&blocks, dir, source)?;
         return Ok(blocks.n_blocks());
     };
-    let m = MappedRuns::prepare(mapped, opts, &pops, warn)?;
     let auto_only = opts.autosomes_only();
     let populations: Vec<PopulationId> = pops.iter().map(|p| PopulationId::from(*p)).collect();
     let def: &BlockDefinition = &opts.blocks;
@@ -40,16 +41,28 @@ pub fn extract_f2_to_dir(
     // are not the guess, a second pass in them gives the whole's blocks
     for _ in 0..2 {
         let mut writer = F2DirWriter::create(dir, &populations)?;
-        let parts = m.runs.iter().map(|r| {
-            m.file
-                .allele_frequencies_at(&m.samples, &m.snps[r.clone()], r.start, &pops, auto_only)
-        });
-        let evidence = F2Blocks::stream_parts(parts, coordinates, def, &opts.f2, &mut |part| {
-            writer.push(&part)
-        })?;
+        let mut failure = None;
+        let streamed = F2Blocks::stream_parts(
+            m.parts(&pops, auto_only, &mut failure),
+            coordinates,
+            def,
+            &opts.f2,
+            &mut |part| writer.push(&part),
+        );
+        let evidence = match (failure, streamed) {
+            (None, Ok(evidence)) => evidence,
+            (Some(e), _) | (None, Err(e)) => {
+                writer.discard()?;
+                return Err(e);
+            }
+        };
         let chosen = (def.coordinate(&evidence.0), def.coordinate(&evidence.1));
         if chosen == coordinates {
-            refuse_no_snps(writer.n_snps(), opts)?;
+            if let Err(e) = refuse_no_snps(writer.n_snps(), opts) {
+                writer.discard()?;
+                return Err(e);
+            }
+            warn_snps_kept(writer.n_snps(), snps_read(&m.snps, opts), opts, warn);
             let provenance = crate::provenance::extraction(
                 prefix,
                 opts,

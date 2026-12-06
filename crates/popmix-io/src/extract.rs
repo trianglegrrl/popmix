@@ -6,17 +6,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::path::Path;
 
 use popmix_core::genotypes::{check_populations, check_sorted};
-use popmix_core::warnings::check_genetic_map;
+use popmix_core::warnings::{check_genetic_map, check_snps_kept};
 use popmix_core::{
     AlleleFrequencies, BlockDefinition, CoordinateEvidence, F2Blocks, F2Options, PopmixError,
     PopulationId, Result, Sample, Warning,
 };
 
 use crate::dataset::{open_mapped, read_genotypes, Mapped, PloidyRule};
-use crate::tgeno::{is_tgeno_format, TgenoReader};
+use crate::tgeno::TgenoReader;
 
 /// What [`extract_f2`] computes.
 #[derive(Debug, Clone)]
@@ -128,38 +127,39 @@ pub fn extract_f2(
         .iter()
         .map(std::string::String::as_str)
         .collect();
-    let blocks = match open_mapped(prefix, warn)? {
-        Some(mapped) => from_mapped(prefix, mapped, opts, &pops, warn)?,
+    let blocks = match open_runs(prefix, opts, &pops, warn)? {
+        Some(runs) => from_runs(prefix, runs, opts, &pops, warn)?,
         None => in_memory(prefix, opts, &pops, warn)?,
     };
     refuse_no_snps(blocks.n_blocks(), opts)?;
     Ok(blocks)
 }
 
-/// An error when no SNP passed the filters (`n` blocks or SNPs, 0): f2
-/// blocks with no blocks give no statistic. With maxmiss below 1 a few
-/// low-coverage populations are the usual cause, so the message says what
-/// maxmiss asks. admixtools2 stops too ("No SNPs remain!").
+/// An error when no f2 block is left (`n` blocks or SNPs, 0): f2 blocks
+/// with no blocks give no statistic. With maxmiss 0, no SNP had data in
+/// every population; above it, blocks can also be dropped for a pair with
+/// no SNP in common. A few low-coverage populations are the usual cause.
+/// admixtools2 stops too ("No SNPs remain!").
 pub(crate) fn refuse_no_snps(n: usize, opts: &ExtractOptions) -> Result<()> {
     if n > 0 {
         return Ok(());
     }
-    let maxmiss = opts.f2.max_missing;
-    let needs = if maxmiss == 0.0 {
-        ": with maxmiss 0 a SNP needs a genotype in every population (raise maxmiss, or leave out \
-         the populations with the least data)"
-            .to_string()
-    } else if maxmiss < 1.0 {
-        format!(
-            ": with maxmiss {maxmiss} a SNP may lack a genotype in at most that share of the \
-             populations (raise maxmiss, or leave out the populations with the least data)"
-        )
-    } else {
-        String::new()
-    };
+    let n_pops = opts.populations.len();
+    if opts.f2.max_missing > 0.0 {
+        // SNPs may pass and still leave no block: a block where some pair
+        // has no SNP called in both is dropped (admixtools2 remove_na), and
+        // AADR's 3,898 groups at maxmiss 1 left none (TASKS.md Q6)
+        return Err(PopmixError::data(format!(
+            "no f2 block is left for these {n_pops} populations: no SNP passes the filters, or \
+             every block holds a pair of populations with no SNP called in both, whose f2 is \
+             undefined, and is dropped (as admixtools2 drops it); leave out the populations with \
+             the least data (popmix samples lists each sample's calls)"
+        )));
+    }
     Err(PopmixError::data(format!(
-        "no SNP passes the filters for these {} populations, so there are no f2 blocks{needs}",
-        opts.populations.len()
+        "no SNP passes the filters for these {n_pops} populations, so there are no f2 blocks: \
+         with maxmiss 0 a SNP needs a genotype in every population (raise maxmiss, or leave out \
+         the populations with the least data)"
     )))
 }
 
@@ -193,27 +193,10 @@ pub(crate) fn in_memory(
     pops: &[&str],
     warn: &mut dyn FnMut(Warning),
 ) -> Result<F2Blocks> {
-    let geno_path = format!("{prefix}.geno");
-    let mut geno = if Path::new(&geno_path).exists() && is_tgeno_format(&geno_path)? {
-        // TGENO stores each sample's genotypes together: read only the
-        // records of the requested populations' samples
-        let reader = TgenoReader::new(prefix)?;
-        let mut samples = reader.samples().to_vec();
-        prepare_samples(&mut samples, opts)?;
-        let selected: Vec<usize> = (0..samples.len())
-            .filter(|&i| pops.contains(&samples[i].population.as_str()))
-            .collect();
-        let mut geno = reader.read_samples(&selected)?;
-        for (sample, &i) in geno.samples_mut().iter_mut().zip(&selected) {
-            *sample = samples[i].clone();
-        }
-        geno
-    } else {
-        // the other formats (PED, ANCESTRYMAP): every genotype loaded
-        let mut geno = read_genotypes(prefix, warn)?;
-        prepare_samples(geno.samples_mut(), opts)?;
-        geno
-    };
+    // the formats read whole (PED, ANCESTRYMAP); the others are read a
+    // chromosome at a time (`open_runs`)
+    let mut geno = read_genotypes(prefix, warn)?;
+    prepare_samples(geno.samples_mut(), opts)?;
     check_sorted(geno.snps())?;
     opts.ploidy.apply(&mut geno);
     let panel = crate::provenance::Panel::of(geno.snps());
@@ -227,49 +210,94 @@ pub(crate) fn in_memory(
     check_genetic_map(&evidence, &opts.blocks, warn);
     let af = AlleleFrequencies::from_genotypes_for_populations(&geno, Some(pops));
     let blocks = F2Blocks::from_allele_frequencies_with_options(&af, &opts.blocks, &opts.f2);
+    warn_snps_kept(snps_used(&blocks), geno.n_snps(), opts, warn);
     let provenance =
         crate::provenance::extraction(prefix, opts, geno.samples(), &panel, snps_used(&blocks));
     Ok(blocks.with_provenance(Some(provenance)))
 }
 
-/// The f2 blocks of a dataset read in place, a chromosome at a time: only
-/// one chromosome's frequency table is held (blocks never span
-/// chromosomes).
-fn from_mapped(
+/// The f2 blocks of a dataset read a chromosome at a time: only one
+/// chromosome's frequency table is held (blocks never span chromosomes).
+fn from_runs(
     prefix: &str,
-    mapped: Mapped,
+    m: MappedRuns,
     opts: &ExtractOptions,
     pops: &[&str],
     warn: &mut dyn FnMut(Warning),
 ) -> Result<F2Blocks> {
-    let MappedRuns {
-        file,
-        samples,
-        snps,
-        runs,
-        evidence,
-    } = MappedRuns::prepare(mapped, opts, pops, warn)?;
     let auto_only = opts.autosomes_only();
-    let parts = runs
-        .iter()
-        .map(|r| file.allele_frequencies_at(&samples, &snps[r.clone()], r.start, pops, auto_only));
-    let blocks = match F2Blocks::from_parts(parts, &evidence, &opts.blocks, &opts.f2) {
+    let mut failure = None;
+    let built = F2Blocks::from_parts(
+        m.parts(pops, auto_only, &mut failure),
+        &m.evidence,
+        &opts.blocks,
+        &opts.f2,
+    );
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    let blocks = match built {
         Some(blocks) => blocks,
         // the coordinates a block definition needs were only known from
         // all chromosomes together
         None => {
-            let af = file.allele_frequencies(&samples, &snps, pops, auto_only);
+            let af = m
+                .file
+                .allele_frequencies_at(&m.samples, &m.snps, 0, pops, auto_only)?;
             F2Blocks::from_allele_frequencies_with_options(&af, &opts.blocks, &opts.f2)
         }
     };
+    warn_snps_kept(snps_used(&blocks), snps_read(&m.snps, opts), opts, warn);
     let provenance = crate::provenance::extraction(
         prefix,
         opts,
-        &samples,
-        &crate::provenance::Panel::of(&snps),
+        &m.samples,
+        &crate::provenance::Panel::of(&m.snps),
         snps_used(&blocks),
     );
     Ok(blocks.with_provenance(Some(provenance)))
+}
+
+/// `prefix` ready to be read a chromosome at a time: a SNP-major file read
+/// in place, or a TGENO; None for the formats read whole.
+pub(crate) fn open_runs(
+    prefix: &str,
+    opts: &ExtractOptions,
+    pops: &[&str],
+    warn: &mut dyn FnMut(Warning),
+) -> Result<Option<MappedRuns>> {
+    if let Some(mapped) = open_mapped(prefix, warn)? {
+        return Ok(Some(MappedRuns::prepare(mapped, opts, pops, warn)?));
+    }
+    match crate::dataset::open_tgeno(prefix)? {
+        Some(reader) => Ok(Some(MappedRuns::prepare_tgeno(reader, opts, pops, warn)?)),
+        None => Ok(None),
+    }
+}
+
+/// The SNPs of `snps` read for f2 blocks: the autosomal ones, unless
+/// `opts` reads every chromosome.
+pub(crate) fn snps_read(snps: &[popmix_core::Snp], opts: &ExtractOptions) -> usize {
+    let auto_only = opts.autosomes_only();
+    snps.iter()
+        .filter(|s| !auto_only || s.is_autosomal())
+        .count()
+}
+
+/// [`check_snps_kept`] for blocks of `kept` of the `read` SNPs.
+pub(crate) fn warn_snps_kept(
+    kept: usize,
+    read: usize,
+    opts: &ExtractOptions,
+    warn: &mut dyn FnMut(Warning),
+) {
+    check_snps_kept(
+        kept,
+        read,
+        opts.f2.max_missing,
+        opts.f2.keep_snps.is_some(),
+        warn,
+    );
 }
 
 /// The SNPs `blocks` hold: their block lengths' sum.
@@ -281,14 +309,110 @@ fn snps_used(blocks: &F2Blocks) -> usize {
 /// samples relabelled and with their ploidy, its chromosomes' runs of
 /// SNPs, and the evidence (map or base pairs) of the SNPs used.
 pub(crate) struct MappedRuns {
-    pub(crate) file: crate::SnpMajor,
+    pub(crate) file: RunSource,
     pub(crate) samples: Vec<popmix_core::Sample>,
     pub(crate) snps: Vec<popmix_core::Snp>,
     pub(crate) runs: Vec<Range<usize>>,
     pub(crate) evidence: CoordinateEvidence,
 }
 
+/// Genotypes read a run of SNPs at a time: a SNP-major file read in place,
+/// or a TGENO's records of the samples used, a run of each read and
+/// transposed (TASKS.md Q6: read whole, AADR's 497 groups of 10 or more
+/// samples took 51 GB).
+pub(crate) enum RunSource {
+    SnpMajor(crate::SnpMajor),
+    Tgeno(TgenoReader),
+}
+
+impl RunSource {
+    /// The allele frequencies of `pops` at `snps`, the file's SNPs
+    /// `first..first + snps.len()` (autosomal ones alone with `auto_only`).
+    pub(crate) fn allele_frequencies_at(
+        &self,
+        samples: &[Sample],
+        snps: &[popmix_core::Snp],
+        first: usize,
+        pops: &[&str],
+        auto_only: bool,
+    ) -> Result<AlleleFrequencies> {
+        let reader = match self {
+            RunSource::SnpMajor(file) => {
+                return Ok(file.allele_frequencies_at(samples, snps, first, pops, auto_only))
+            }
+            RunSource::Tgeno(reader) => reader,
+        };
+        let wanted: HashSet<&str> = pops.iter().copied().collect();
+        let selected: Vec<usize> = (0..samples.len())
+            .filter(|&i| wanted.contains(samples[i].population.as_str()))
+            .collect();
+        let autosomal = |s: &popmix_core::Snp| !auto_only || s.is_autosomal();
+        let range = if snps.iter().any(autosomal) {
+            first..first + snps.len()
+        } else {
+            first..first
+        };
+        let mut geno = reader.read(&selected, range)?;
+        for (sample, &i) in geno.samples_mut().iter_mut().zip(&selected) {
+            *sample = samples[i].clone();
+        }
+        if !geno.snps().iter().all(autosomal) {
+            geno = geno.filter_autosomal()?;
+        }
+        Ok(AlleleFrequencies::from_genotypes_for_populations(
+            &geno,
+            Some(pops),
+        ))
+    }
+}
+
 impl MappedRuns {
+    /// Each run's allele frequencies, in order; the first error stops them
+    /// and is left in `failure`, for the caller to return.
+    pub(crate) fn parts<'a>(
+        &'a self,
+        pops: &'a [&'a str],
+        auto_only: bool,
+        failure: &'a mut Option<PopmixError>,
+    ) -> impl Iterator<Item = AlleleFrequencies> + 'a {
+        self.runs.iter().map_while(move |r| {
+            match self.file.allele_frequencies_at(
+                &self.samples,
+                &self.snps[r.clone()],
+                r.start,
+                pops,
+                auto_only,
+            ) {
+                Ok(af) => Some(af),
+                Err(e) => {
+                    *failure = Some(e);
+                    None
+                }
+            }
+        })
+    }
+
+    /// A TGENO, read a chromosome at a time.
+    pub(crate) fn prepare_tgeno(
+        reader: TgenoReader,
+        opts: &ExtractOptions,
+        pops: &[&str],
+        warn: &mut dyn FnMut(Warning),
+    ) -> Result<Self> {
+        let mut samples = reader.samples().to_vec();
+        let snps = reader.snps().to_vec();
+        check_sorted(&snps)?;
+        prepare_samples(&mut samples, opts)?;
+        opts.ploidy.apply_tgeno(&reader, &mut samples, pops);
+        Ok(Self::with_samples(
+            RunSource::Tgeno(reader),
+            samples,
+            snps,
+            opts,
+            warn,
+        ))
+    }
+
     pub(crate) fn prepare(
         mapped: Mapped,
         opts: &ExtractOptions,
@@ -303,6 +427,22 @@ impl MappedRuns {
         check_sorted(&snps)?;
         prepare_samples(&mut samples, opts)?;
         opts.ploidy.apply_mapped(&file, &mut samples, pops);
+        Ok(Self::with_samples(
+            RunSource::SnpMajor(file),
+            samples,
+            snps,
+            opts,
+            warn,
+        ))
+    }
+
+    fn with_samples(
+        file: RunSource,
+        samples: Vec<Sample>,
+        snps: Vec<popmix_core::Snp>,
+        opts: &ExtractOptions,
+        warn: &mut dyn FnMut(Warning),
+    ) -> Self {
         let mut runs: Vec<Range<usize>> = Vec::new();
         for (i, snp) in snps.iter().enumerate() {
             match runs.last_mut() {
@@ -316,12 +456,12 @@ impl MappedRuns {
             evidence.observe(std::slice::from_ref(snp));
         }
         check_genetic_map(&evidence, &opts.blocks, warn);
-        Ok(MappedRuns {
+        MappedRuns {
             file,
             samples,
             snps,
             runs,
             evidence,
-        })
+        }
     }
 }

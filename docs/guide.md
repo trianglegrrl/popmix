@@ -66,7 +66,7 @@ Popmix reads 7 genotype file formats. Most formats use a **prefix** convention w
 
 ### VCF (Variant Call Format)
 
-Standard format from variant callers: plain text (`.vcf`), or compressed (`.vcf.gz`, `.vcf.bgz`; BGZF is decompressed on several threads). BCF is not read: convert it with `bcftools view -Oz -o out.vcf.gz in.bcf`. A sites-only VCF (no sample columns) holds no genotypes and is refused.
+Standard format from variant callers: plain text (`.vcf`), or compressed (`.vcf.gz`, `.vcf.bgz`; BGZF is decompressed on several threads). A `.vcf.gz` that popmix writes is BGZF, compressed on several threads, so `bcftools index` and `tabix` take it. BCF is not read: convert it with `bcftools view -Oz -o out.vcf.gz in.bcf`. A sites-only VCF (no sample columns) holds no genotypes and is refused.
 
 Only biallelic SNPs are read; indels, multiallelic sites and symbolic alleles are skipped, with a warning that counts them. A gVCF (GATK, DeepVariant) is read too: a variant site such as `A G,<*>` is the SNP A/G, a call of the `<*>` or `<NON_REF>` placeholder is no call, and reference blocks are skipped and counted on their own. A sample named with a space (`John Doe`), which a VCF can hold, cannot be written to a .fam, .ind or .ped, whose columns split on whitespace: convertf refuses it, and `bcftools reheader -s` renames it. A sample file names each sample once (by ID in a .ind or VCF header, by family and ID in a .fam or PED); one listed twice would be counted twice and is refused. Sample files (.fam, .ind) must be UTF-8; one in Latin-1 is refused at its first bad line (convert it with `iconv -f latin1 -t utf-8`).
 
@@ -621,8 +621,9 @@ f2 = pm.f2_from_frequencies(af)
 result = f2.f2("French", "Yoruba")
 print(f"f2 = {result['est']:.6f} ± {result['se']:.6f}")  # also z, p, n_snps
 
-# Method 2: extract_f2 (recommended; PACKEDANCESTRYMAP input is streamed,
-# other formats are read into memory first)
+# Method 2: extract_f2 (recommended; PACKEDANCESTRYMAP, PLINK .bed,
+# EIGENSTRAT and TGENO input is read a chromosome at a time, the other
+# formats into memory first)
 f2 = pm.extract_f2("/path/to/data", populations=["French", "Yoruba", "Han"])
 f2.save("f2_blocks/")  # Save for later use
 
@@ -775,7 +776,11 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
   `kinship --method read` rather than KING-robust. `popmix samples` lists
   each sample's calls. A few such samples may share no SNP at all: with
   `maxmiss` 0 (the default) f2 extraction then stops, and `maxmiss` 1 (any
-  SNP with data for a pair) keeps them. A PCA asks for fewer components
+  SNP with data for a pair) keeps them. Short of that, many sparse
+  populations leave few SNPs: f2 blocks of AADR's 497 groups of 10 or more
+  samples keep 240 of its 1,150,639 autosomal SNPs, and popmix warns when
+  blocks keep less than 10% of the SNPs read. Extract each model's
+  populations on their own, or raise `maxmiss`. A PCA asks for fewer components
   than it has samples (popmix warns of a component with eigenvalue 0), and
   ADMIXTURE refuses a sample with no genotype at the SNPs used; on a few
   sparse samples its likelihood has many local maxima, so run several
@@ -786,10 +791,12 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 
 ## Performance Tips
 
-1. **Use PACKEDANCESTRYMAP, PLINK .bed or EIGENSTRAT input**: all three are
-   memory-mapped and read only for the populations asked for. A VCF is
-   decompressed and parsed on every run (packed in memory, 2 bits a
-   genotype), so convert a large VCF once:
+1. **Use PACKEDANCESTRYMAP, PLINK .bed, EIGENSTRAT or TGENO input**: all
+   four are read in place, a part at a time, and only for the populations
+   asked for. A VCF is decompressed and parsed on every run, and held
+   whole in memory (packed, 2 bits a genotype: the genome-wide 1000
+   Genomes 30x calls, 3,202 samples x 61.6M SNPs, take 59 GB to convert;
+   plan for samples x SNPs / 4 bytes), so convert a large VCF once:
    ```bash
    popmix convertf -i data -o data_packed -of packedancestrymap
    popmix extract-f2 -i data_packed -o f2/ --populations Pop1,Pop2,Pop3

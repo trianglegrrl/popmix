@@ -25,6 +25,12 @@ use popmix_core::genotypes::{Sample, Snp};
 /// Length of the header, whatever the record length.
 pub const HEADER_LEN: usize = 48;
 
+/// SNPs a thread transposes at a time in [`TgenoReader::read`].
+const SNP_CHUNK: usize = 4096;
+/// Samples whose genotypes [`TgenoReader::read`] writes to a row at a time:
+/// a cache line.
+const SAMPLE_TILE: usize = 64;
+
 /// Does this .geno file start with the TGENO magic word?
 pub fn is_tgeno_format(geno_path: impl AsRef<Path>) -> Result<bool> {
     let geno_path = geno_path.as_ref();
@@ -115,13 +121,33 @@ impl TgenoReader {
         if let Some(&bad) = indices.iter().find(|&&i| i >= self.samples.len()) {
             return Err(PopmixError::out_of_range("sample", bad, self.samples.len()));
         }
-        let mut data = Array2::<u8>::zeros((snps.len(), indices.len()));
-        for (col, &sample) in indices.iter().enumerate() {
-            let record = self.record(sample);
-            for (row, snp) in snps.clone().enumerate() {
-                data[[row, col]] = (record[snp / 4] >> (6 - 2 * (snp % 4))) & 0b11;
-            }
-        }
+        use rayon::prelude::*;
+        let n = indices.len();
+        let mut data = Array2::<u8>::zeros((snps.len(), n));
+        let records: Vec<&[u8]> = indices.iter().map(|&s| self.record(s)).collect();
+        // The file is sample by sample and the matrix SNP by SNP: written a
+        // sample at a time, each genotype lands a row (n bytes) past the
+        // last, a cache miss apiece (AADR: 28e9 of them, 15 minutes). In
+        // chunks of SNPs on each thread, and tiles of samples within, each
+        // row is written a cache line at a time from a few records read in
+        // order.
+        let first = snps.start;
+        data.as_slice_mut()
+            .expect("a new array is in standard layout")
+            .par_chunks_mut(SNP_CHUNK * n.max(1))
+            .enumerate()
+            .for_each(|(chunk, rows)| {
+                for tile in (0..n).step_by(SAMPLE_TILE) {
+                    let cols = &records[tile..(tile + SAMPLE_TILE).min(n)];
+                    for (r, row) in rows.chunks_mut(n).enumerate() {
+                        let snp = first + chunk * SNP_CHUNK + r;
+                        let (byte, shift) = (snp / 4, 6 - 2 * (snp % 4));
+                        for (out, record) in row[tile..].iter_mut().zip(cols) {
+                            *out = (record[byte] >> shift) & 0b11;
+                        }
+                    }
+                }
+            });
         let samples = indices.iter().map(|&i| self.samples[i].clone()).collect();
         GenotypeMatrix::new(data, samples, self.snps[snps].to_vec())
     }
@@ -159,6 +185,34 @@ impl TgenoReader {
     pub fn record(&self, sample: usize) -> &[u8] {
         let start = HEADER_LEN + sample * self.record_len;
         &self.geno[start..start + self.record_len]
+    }
+
+    /// Set the ploidy of the samples in `selected`: pseudo-haploid if none of
+    /// the first `n_snps_check` SNPs is heterozygous (as
+    /// [`GenotypeMatrix::detect_ploidy`]). Each sample's record is read in
+    /// order, on its own thread, up to its first heterozygous call; other
+    /// samples' ploidy is left as it is.
+    pub fn detect_ploidy(&self, samples: &mut [Sample], selected: &[usize], n_snps_check: usize) {
+        use popmix_core::genotypes::Ploidy;
+        use rayon::prelude::*;
+        let n_check = n_snps_check.min(self.snps.len());
+        let is_het = |byte: u8, slot: usize| (byte >> (6 - 2 * slot)) & 0b11 == 1;
+        let found: Vec<bool> = selected
+            .par_iter()
+            .map(|&s| {
+                let record = self.record(s);
+                let full = n_check / 4;
+                record[..full].iter().any(|&b| (0..4).any(|k| is_het(b, k)))
+                    || (0..n_check % 4).any(|k| is_het(record[full], k))
+            })
+            .collect();
+        for (&s, het) in selected.iter().zip(found) {
+            samples[s].ploidy = if het {
+                Ploidy::Diploid
+            } else {
+                Ploidy::Pseudohaploid
+            };
+        }
     }
 
     /// Every sample's genotypes.
@@ -246,6 +300,135 @@ mod tests {
                 assert_eq!(back.get(snp, sample), matrix.get(snp, sample));
             }
         }
+    }
+
+    /// A TGENO file of 150 samples and SNP_CHUNK + 1003 SNPs (more than a
+    /// tile of samples and a chunk of SNPs, neither a multiple), genotypes
+    /// 0-3 from a fixed sequence.
+    fn large_tgeno(dir: &Path) -> (std::path::PathBuf, GenotypeMatrix) {
+        let (n, m) = (150, SNP_CHUNK + 1003);
+        let mut state = 7u64;
+        let data = Array2::from_shape_fn((m, n), |_| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 62) as u8
+        });
+        let samples = (0..n).map(|i| Sample::new(format!("s{i}"), "P")).collect();
+        let snps = (0..m)
+            .map(|j| {
+                Snp::new(
+                    format!("rs{j}"),
+                    popmix_core::genotypes::Chromosome::Autosome(1),
+                    j as u32 + 1,
+                    j as f64 * 1e-6,
+                    'A',
+                    'G',
+                )
+            })
+            .collect();
+        let matrix = GenotypeMatrix::new(data, samples, snps).unwrap();
+        let prefix = dir.join("large");
+        crate::writers::write_tgeno(&prefix, &matrix).unwrap();
+        (prefix, matrix)
+    }
+
+    #[test]
+    fn a_file_past_a_tile_and_a_chunk_reads_back_exactly() {
+        let dir = tempfile::tempdir().unwrap();
+        let (prefix, matrix) = large_tgeno(dir.path());
+        let back = TgenoReader::new(&prefix).unwrap().read_all().unwrap();
+        assert_eq!(back.n_snps(), matrix.n_snps());
+        let differing = (0..matrix.n_snps())
+            .flat_map(|j| (0..matrix.n_samples()).map(move |i| (j, i)))
+            .filter(|&(j, i)| back.get(j, i) != matrix.get(j, i))
+            .count();
+        assert_eq!(differing, 0);
+    }
+
+    #[test]
+    fn a_subset_past_a_tile_and_a_chunk_reads_back_exactly() {
+        let dir = tempfile::tempdir().unwrap();
+        let (prefix, matrix) = large_tgeno(dir.path());
+        let samples: Vec<usize> = (0..150).rev().step_by(2).collect();
+        let snps = 3..SNP_CHUNK + 1001;
+        let back = TgenoReader::new(&prefix)
+            .unwrap()
+            .read(&samples, snps.clone())
+            .unwrap();
+        let differing = snps
+            .clone()
+            .enumerate()
+            .flat_map(|(row, j)| {
+                samples
+                    .iter()
+                    .enumerate()
+                    .map(move |(col, &i)| (row, col, j, i))
+            })
+            .filter(|&(row, col, j, i)| back.get(row, col) != matrix.get(j, i))
+            .count();
+        assert_eq!(differing, 0);
+    }
+
+    /// Samples whose only heterozygous call is at `het` (None: none), the
+    /// rest homozygous or missing, over SNP_CHUNK + 1003 SNPs.
+    fn ploidy_tgeno(dir: &Path, het: &[Option<usize>]) -> std::path::PathBuf {
+        let m = SNP_CHUNK + 1003;
+        let data = Array2::from_shape_fn((m, het.len()), |(j, i)| match het[i] {
+            Some(h) if h == j => 1,
+            _ => [0, 2, 3][(i + j) % 3],
+        });
+        let samples = (0..het.len())
+            .map(|i| Sample::new(format!("s{i}"), if i == 0 { "Other" } else { "P" }))
+            .collect();
+        let snps = (0..m)
+            .map(|j| {
+                Snp::new(
+                    format!("rs{j}"),
+                    popmix_core::genotypes::Chromosome::Autosome(1),
+                    j as u32 + 1,
+                    j as f64 * 1e-6,
+                    'A',
+                    'G',
+                )
+            })
+            .collect();
+        let prefix = dir.join("ploidy");
+        crate::writers::write_tgeno(&prefix, &GenotypeMatrix::new(data, samples, snps).unwrap())
+            .unwrap();
+        prefix
+    }
+
+    #[test]
+    fn ploidy_is_found_from_each_samples_record() {
+        use popmix_core::genotypes::Ploidy::{Diploid, Pseudohaploid};
+        let dir = tempfile::tempdir().unwrap();
+        let m = SNP_CHUNK + 1003;
+        // sample 0 is not selected; 1 has no heterozygous call; 2 one at the
+        // last SNP (in the record's last, partial byte); 3 at SNP 999; 4 at
+        // SNP 1000
+        let het = [None, None, Some(m - 1), Some(999), Some(1000)];
+        let reader = TgenoReader::new(ploidy_tgeno(dir.path(), &het)).unwrap();
+        let ploidy = |n_check: usize| {
+            let mut samples = reader.samples().to_vec();
+            reader.detect_ploidy(&mut samples, &[1, 2, 3, 4], n_check);
+            samples.iter().map(|s| s.ploidy).collect::<Vec<_>>()
+        };
+        let untouched = reader.samples()[0].ploidy;
+        assert_eq!(
+            ploidy(m),
+            [untouched, Pseudohaploid, Diploid, Diploid, Diploid]
+        );
+        assert_eq!(
+            ploidy(1000),
+            [
+                untouched,
+                Pseudohaploid,
+                Pseudohaploid,
+                Diploid,
+                Pseudohaploid
+            ]
+        );
     }
 
     #[test]

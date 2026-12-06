@@ -400,6 +400,29 @@ impl Snp {
     }
 }
 
+/// Refuse to date admixture from SNPs with no genetic map: `tool` (DATES,
+/// ROLLOFF) measures LD against genetic distance, and SNPs all at one
+/// genetic position (a VCF's, converted, are all at 0) put every pair at
+/// distance 0 (TASKS.md Q6: DATES on the 1000 Genomes 30x calls took 60 GB
+/// before it was stopped). `source` names the data in the message.
+pub fn require_genetic_map(tool: &str, source: &str, snps: &[Snp]) -> crate::Result<()> {
+    let Some(first) = snps.first() else {
+        return Ok(());
+    };
+    if snps
+        .iter()
+        .any(|s| s.position_morgans != first.position_morgans)
+    {
+        return Ok(());
+    }
+    Err(crate::PopmixError::data(format!(
+        "{tool} needs a genetic map: every SNP of {source} is at the same genetic position \
+         ({} cM), so no pair of SNPs is any distance apart for LD to decay over; interpolate \
+         genetic positions from a genetic map (HapMap II, deCODE) into the .snp or .bim file",
+        first.position_morgans * 100.0
+    )))
+}
+
 /// SNPs must come chromosome by chromosome, each in increasing position, for
 /// the jackknife blocks to be runs of neighbouring SNPs. The error names the
 /// first SNP out of order.

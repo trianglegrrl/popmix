@@ -280,7 +280,7 @@ pub fn read_fam_file(path: impl AsRef<Path>) -> Result<Vec<Sample>> {
 /// Format: CHR SNP_ID GPOS BP A1 A2 (tab or space-separated). The genetic
 /// position is in Morgans, or in centimorgans if any exceeds 10 (see
 /// [`crate::to_morgans`]).
-fn read_bim_file(path: &Path) -> Result<Vec<Snp>> {
+pub fn read_bim_file(path: &Path) -> Result<Vec<Snp>> {
     let content = crate::read_text(path)?;
     let mut snps = crate::parse_lines(&content, |line_num, line| {
         parse_bim_line(path, line_num, line)

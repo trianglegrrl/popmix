@@ -86,6 +86,21 @@ impl F2DirWriter {
         Ok(())
     }
 
+    /// Remove the arrays started, for an extraction that failed: a
+    /// directory of all of AADR's 3,898 groups left 79 GB of them
+    /// (TASKS.md Q6).
+    pub fn discard(self) -> Result<()> {
+        let F2DirWriter { dir, arrays, .. } = self;
+        drop(arrays);
+        for name in PAIR_ARRAYS.iter().chain(&POP_ARRAYS).chain(&FST_ARRAYS) {
+            let path = dir.join(format!("{name}.npy"));
+            if path.exists() {
+                fs::remove_file(&path).with_path(&path)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The SNPs of the blocks pushed so far (their lengths' sum).
     pub fn n_snps(&self) -> usize {
         self.block_lengths.iter().sum()

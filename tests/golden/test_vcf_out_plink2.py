@@ -71,6 +71,24 @@ def test_a_gz_output_is_compressed(tmp_path):
     assert records(out) == records(tmp_path / "x.vcf.gz")
 
 
+def test_a_gz_output_is_bgzf(tmp_path):
+    """BGZF (TASKS.md Q6): what bcftools and tabix index; written as plain
+    gzip on one thread, AADR's VCF took over an hour."""
+    out = tmp_path / "x.vcf.gz"
+    subprocess.run(["popmix", "convertf", "-i", str(HERE / "source"), "-o", str(out), "-of", "vcf"], check=True,
+                   capture_output=True)
+    assert out.read_bytes()[12:14] == b"BC"
+
+
+@pytest.mark.skipif(shutil.which("bcftools") is None, reason="bcftools not installed")
+def test_bcftools_indexes_a_gz_output(tmp_path):
+    out = tmp_path / "x.vcf.gz"
+    subprocess.run(["popmix", "convertf", "-i", str(HERE / "source"), "-o", str(out), "-of", "vcf"], check=True,
+                   capture_output=True)
+    r = subprocess.run(["bcftools", "index", str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
 @pytest.mark.skipif(shutil.which("bcftools") is None, reason="bcftools not installed")
 def test_bcftools_reads_it(ours):
     r = subprocess.run(["bcftools", "view", "-H", str(ours)], capture_output=True, text=True)

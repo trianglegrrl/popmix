@@ -87,6 +87,25 @@ pub fn open_vcf(path: impl AsRef<Path>, warn: &mut dyn FnMut(Warning)) -> Result
     Ok(reader)
 }
 
+/// A VCF's samples and number of SNPs, counted without keeping a genotype,
+/// warning about the records left out as [`open_vcf`] does.
+pub fn count_vcf(
+    path: impl AsRef<Path>,
+    warn: &mut dyn FnMut(Warning),
+) -> Result<(Vec<Sample>, usize)> {
+    let path = path.as_ref();
+    let (samples, n, skipped) = crate::vcf::count_vcf(path)?;
+    if skipped.total() > 0 {
+        warn(Warning::VcfRecordsSkipped {
+            path: path.into(),
+            multiallelic: skipped.multiallelic,
+            not_snp: skipped.not_snp,
+            reference_blocks: skipped.reference_blocks,
+        });
+    }
+    Ok((samples, n))
+}
+
 /// The samples of the dataset at `prefix` (or a VCF's full path), from its
 /// sample file alone (.fam, .ind, a TGENO header, or the VCF header).
 pub fn read_samples(prefix: &str) -> Result<Vec<Sample>> {
@@ -319,4 +338,34 @@ impl PloidyRule {
         }
         file.detect_ploidy(samples, &selected, self.snps_checked(file.n_snps()));
     }
+
+    /// [`PloidyRule::apply_mapped`] for a TGENO file, read sample by sample.
+    pub fn apply_tgeno(
+        self,
+        reader: &tgeno::TgenoReader,
+        samples: &mut [Sample],
+        populations: &[&str],
+    ) {
+        let pops: std::collections::HashSet<&str> = populations.iter().copied().collect();
+        let selected: Vec<usize> = (0..samples.len())
+            .filter(|&k| pops.contains(samples[k].population.as_str()))
+            .collect();
+        if self == PloidyRule::Diploid {
+            for &k in &selected {
+                samples[k].ploidy = Ploidy::Diploid;
+            }
+            return;
+        }
+        reader.detect_ploidy(samples, &selected, self.snps_checked(reader.snps().len()));
+    }
+}
+
+/// `prefix`'s TGENO file, opened to be read in place; None if it has none.
+pub fn open_tgeno(prefix: impl AsRef<Path>) -> Result<Option<tgeno::TgenoReader>> {
+    let prefix = prefix.as_ref();
+    let geno = with_suffix(prefix, ".geno");
+    if Path::new(&geno).exists() && tgeno::is_tgeno_format(&geno)? {
+        return Ok(Some(tgeno::TgenoReader::new(prefix)?));
+    }
+    Ok(None)
 }

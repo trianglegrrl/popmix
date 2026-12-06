@@ -280,15 +280,42 @@ struct Scan {
 /// decompressed and split into batches by a reading thread, parsed in
 /// parallel and kept in file order.
 fn scan_vcf(path: &Path) -> Result<Scan> {
+    let mut snps = Vec::new();
+    let mut records = Vec::new();
+    let (samples, skipped) = scan_vcf_with(path, &mut |snp, record| {
+        snps.push(snp);
+        records.extend_from_slice(record);
+    })?;
+    Ok(Scan {
+        samples,
+        snps,
+        skipped,
+        records,
+    })
+}
+
+/// A VCF's samples, the number of SNPs it holds and the records skipped,
+/// read once without keeping a genotype: what `info` needs (TASKS.md Q6:
+/// read whole, the 1000 Genomes 30x calls took 52 GB to count).
+pub fn count_vcf(path: impl AsRef<Path>) -> Result<(Vec<Sample>, usize, VcfSkipped)> {
+    let mut n = 0usize;
+    let (samples, skipped) = scan_vcf_with(path.as_ref(), &mut |_, _| n += 1)?;
+    Ok((samples, n, skipped))
+}
+
+/// Read a VCF once as [`scan_vcf`] does, handing each SNP and its packed
+/// genotypes to `sink` in file order; the samples and the records skipped.
+fn scan_vcf_with(
+    path: &Path,
+    sink: &mut dyn FnMut(Snp, &[u8]),
+) -> Result<(Vec<Sample>, VcfSkipped)> {
     use rayon::prelude::*;
     use std::sync::mpsc::sync_channel;
 
     let mut reader = crate::vcf_header::open_vcf_text(path)?;
     let (samples, number) = crate::vcf_header::read_header(&mut *reader, path)?;
 
-    let mut snps = Vec::new();
     let mut skipped = VcfSkipped::default();
-    let mut records = Vec::new();
     // batches of whole lines: the bytes, where each line ends, the number
     // of the first
     type Batch = std::io::Result<(Vec<u8>, Vec<usize>, usize)>;
@@ -333,10 +360,7 @@ fn scan_vcf(path: &Path) -> Result<Scan> {
                 .collect();
             for line in parsed {
                 match line? {
-                    Line::Snp(snp, record) => {
-                        snps.push(snp);
-                        records.extend_from_slice(&record);
-                    }
+                    Line::Snp(snp, record) => sink(snp, &record),
                     Line::Skipped(count) => count(&mut skipped),
                     Line::Blank => {}
                 }
@@ -344,13 +368,7 @@ fn scan_vcf(path: &Path) -> Result<Scan> {
         }
         Ok(())
     })?;
-
-    Ok(Scan {
-        samples,
-        snps,
-        skipped,
-        records,
-    })
+    Ok((samples, skipped))
 }
 
 #[cfg(test)]

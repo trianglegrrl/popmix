@@ -183,5 +183,112 @@ impl<R: Read> Read for BgzfReader<R> {
     }
 }
 
+/// Data per member written, as bgzip writes it: a member of incompressible
+/// data, stored, still fits BSIZE's 16 bits.
+pub(crate) const BLOCK_DATA: usize = 0xff00;
+
+/// bgzip's empty end-of-file member (SAM/BAM specification, section 4.1.2).
+const EOF_MEMBER: [u8; 28] = [
+    0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0, 0x1b, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+    0, 0,
+];
+
+/// One BGZF member holding `data` (at most [`BLOCK_DATA`] bytes).
+fn member(data: &[u8]) -> io::Result<Vec<u8>> {
+    use flate2::write::DeflateEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+    let deflate = |level: Compression| -> io::Result<Vec<u8>> {
+        let mut enc = DeflateEncoder::new(Vec::with_capacity(data.len() / 3), level);
+        enc.write_all(data)?;
+        enc.finish()
+    };
+    let mut cdata = deflate(Compression::default())?;
+    if FIXED + 6 + cdata.len() + 8 > 1 << 16 {
+        cdata = deflate(Compression::none())?;
+    }
+    let total = FIXED + 6 + cdata.len() + 8;
+    let bsize = u16::try_from(total - 1).map_err(|_| invalid("a BGZF member past 64 KiB"))?;
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&[
+        0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0,
+    ]);
+    out.extend_from_slice(&bsize.to_le_bytes());
+    out.extend_from_slice(&cdata);
+    let mut crc = Crc::new();
+    crc.update(data);
+    out.extend_from_slice(&crc.sum().to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    Ok(out)
+}
+
+/// Writes BGZF, as bgzip does (so htslib, bcftools and tabix read it, and
+/// gzip too): the data in members of [`BLOCK_DATA`] bytes, a batch of
+/// members compressed together on the thread pool and written in order,
+/// then the end-of-file member, by [`BgzfWriter::finish`].
+pub(crate) struct BgzfWriter<W: io::Write> {
+    inner: W,
+    buf: Vec<u8>,
+    batch: usize,
+}
+
+impl<W: io::Write> BgzfWriter<W> {
+    pub(crate) fn new(inner: W) -> Self {
+        Self::with_batch(inner, BATCH)
+    }
+
+    /// With `batch` members compressed together.
+    pub(crate) fn with_batch(inner: W, batch: usize) -> Self {
+        BgzfWriter {
+            inner,
+            buf: Vec::with_capacity(batch * BLOCK_DATA),
+            batch: batch.max(1),
+        }
+    }
+
+    /// Compress and write the buffered data's whole members (all of it,
+    /// with `all`).
+    fn drain(&mut self, all: bool) -> io::Result<()> {
+        let whole = if all {
+            self.buf.len()
+        } else {
+            self.buf.len() / BLOCK_DATA * BLOCK_DATA
+        };
+        let members: Vec<io::Result<Vec<u8>>> = self.buf[..whole]
+            .par_chunks(BLOCK_DATA)
+            .map(member)
+            .collect();
+        for m in members {
+            self.inner.write_all(&m?)?;
+        }
+        self.buf.drain(..whole);
+        Ok(())
+    }
+
+    /// Write what is buffered and the end-of-file member; the inner writer.
+    pub(crate) fn finish(mut self) -> io::Result<W> {
+        self.drain(true)?;
+        self.inner.write_all(&EOF_MEMBER)?;
+        self.inner.flush()?;
+        Ok(self.inner)
+    }
+}
+
+impl<W: io::Write> io::Write for BgzfWriter<W> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.buf.extend_from_slice(data);
+        if self.buf.len() >= self.batch * BLOCK_DATA {
+            self.drain(false)?;
+        }
+        Ok(data.len())
+    }
+
+    /// Writes the inner writer's buffer; data short of a member stays
+    /// until [`BgzfWriter::finish`].
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

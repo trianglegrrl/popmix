@@ -2,7 +2,6 @@
 //! names nearest a mistyped one.
 
 use crate::compute;
-use crate::warnings::open_vcf;
 use popmix_core::python::missing_file;
 use popmix_core::Sample;
 use popmix_io::dataset::vcf_path;
@@ -65,14 +64,12 @@ pub(crate) fn dataset_info(prefix: &str) -> PyResult<HashMap<String, Py<PyAny>>>
         let mut info: HashMap<String, Py<PyAny>> = HashMap::new();
 
         if let Some(path) = vcf_path(prefix) {
-            let reader = open_vcf(&path)?;
+            let (samples, n_snps) =
+                crate::warnings::with_warnings(|warn| popmix_io::dataset::count_vcf(&path, warn))?;
             info.insert("format".to_string(), "vcf".into_py_any(py)?);
-            info.insert(
-                "n_samples".to_string(),
-                reader.num_samples().into_py_any(py)?,
-            );
-            info.insert("n_snps".to_string(), reader.num_snps().into_py_any(py)?);
-            let pops = populations_in_order(reader.samples());
+            info.insert("n_samples".to_string(), samples.len().into_py_any(py)?);
+            info.insert("n_snps".to_string(), n_snps.into_py_any(py)?);
+            let pops = populations_in_order(&samples);
             info.insert("populations".to_string(), pops.into_py_any(py)?);
             return Ok(info);
         }

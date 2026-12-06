@@ -314,8 +314,24 @@ struct RawPair {
     p0: f64,
     p0_se: f64,
     overlap_snps: u64,
-    /// P0 of each first-degree window with a SNP called in both.
-    first_windows_p0: Vec<f64>,
+    /// Share of the first-degree windows with a SNP called in both whose
+    /// normalized P0 is outside [t3, t1] (NaN with none).
+    first_windows_outside: f64,
+}
+
+/// A pair's P0, as [`raw_pair`] finds it; None with no SNP called in both.
+/// What the normalization needs, before any pair is finished.
+fn pair_p0(bits: &PairBits, jack: &[counts::Segments], options: &ReadOptions) -> Option<f64> {
+    let total = bits.total();
+    if total.n == 0 {
+        return None;
+    }
+    if options.window_estimate {
+        let window_p0: Vec<f64> = bits.windows(jack).iter().filter_map(|c| c.p0()).collect();
+        Some(mean(&window_p0))
+    } else {
+        total.p0()
+    }
 }
 
 fn raw_pair(
@@ -323,6 +339,7 @@ fn raw_pair(
     (i, j): (usize, usize),
     jack: &[counts::Segments],
     first: &[counts::Segments],
+    norm: f64,
     options: &ReadOptions,
 ) -> Option<RawPair> {
     let total = bits.total();
@@ -338,14 +355,22 @@ fn raw_pair(
         let se = jackknife_se(&window_p0, options.compat.jackknife_skips_last_window);
         (total.p0()?, se, total.n)
     };
-    let first_windows_p0 = bits.windows(first).iter().filter_map(|c| c.p0()).collect();
+    let t = &options.thresholds;
+    let first_p0: Vec<f64> = bits.windows(first).iter().filter_map(|c| c.p0()).collect();
+    let outside = first_p0
+        .iter()
+        .filter(|&&p| {
+            let y = p / norm;
+            !(t[3] <= y && y <= t[1])
+        })
+        .count();
     Some(RawPair {
         i,
         j,
         p0,
         p0_se,
         overlap_snps,
-        first_windows_p0,
+        first_windows_outside: outside as f64 / first_p0.len() as f64,
     })
 }
 
@@ -403,15 +428,7 @@ fn finish(raw: RawPair, norm: f64, options: &ReadOptions) -> ReadPair {
     let effective = raw.overlap_snps as f64 * norm;
     let relationship = classify(x, effective, t);
     let (upper, lower) = boundaries(relationship, t);
-    let outside = raw
-        .first_windows_p0
-        .iter()
-        .filter(|&&p| {
-            let y = p / norm;
-            !(t[3] <= y && y <= t[1])
-        })
-        .count();
-    let q = outside as f64 / raw.first_windows_p0.len() as f64;
+    let q = raw.first_windows_outside;
     let kinship = 1.0 - x;
     let centre = if options.compat.ci_of_normalized_p0 {
         x
@@ -513,28 +530,54 @@ pub fn read_kinship(
         options.compat,
     ));
     let n = g.n_samples();
-    let pairs: Vec<(usize, usize)> = (0..n)
-        .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
-        .collect();
-    let raw: Vec<RawPair> = pairs
-        .par_iter()
-        .filter_map(|&(i, j)| raw_pair(&PairBits::new(g, i, j), (i, j), &jack, &first, options))
-        .collect();
+    // every pair (i < j), in order, on the thread pool
+    let pairs = || {
+        (0..n)
+            .into_par_iter()
+            .flat_map_iter(move |i| (i + 1..n).map(move |j| (i, j)))
+    };
+    // The normalization (the median P0, say) is known only from every pair,
+    // and a pair's first-degree windows are judged against it: a first pass
+    // finds each pair's P0 alone, so that no pair holds its windows' P0s
+    // until the end (TASKS.md Q6: 19,119 AADR samples, 183M pairs, ran out
+    // of 172 GB).
     let norm = match options.norm {
         ReadNorm::Value(v) => v,
-        _ if raw.is_empty() => return Err(PopmixError::data(
-            "READ: no pair of samples has a SNP called in both, so there is no P0 to normalize by",
-        )),
-        ReadNorm::Median => median(&raw.iter().map(|p| p.p0).collect::<Vec<_>>()),
-        ReadNorm::Mean => mean(&raw.iter().map(|p| p.p0).collect::<Vec<_>>()),
-        ReadNorm::Max => raw.iter().map(|p| p.p0).fold(f64::NEG_INFINITY, f64::max),
+        rule => {
+            let p0: Vec<f64> = pairs()
+                .filter_map(|(i, j)| pair_p0(&PairBits::new(g, i, j), &jack, options))
+                .collect();
+            if p0.is_empty() {
+                return Err(PopmixError::data(
+                    "READ: no pair of samples has a SNP called in both, so there is no P0 to \
+                     normalize by",
+                ));
+            }
+            match rule {
+                ReadNorm::Median => median(&p0),
+                ReadNorm::Mean => mean(&p0),
+                _ => p0.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            }
+        }
     };
     if norm == 0.0 || !norm.is_finite() {
         return Err(PopmixError::data(format!(
             "READ: the normalization value is {norm}: are most samples duplicates?"
         )));
     }
-    let pairs = raw.into_iter().map(|p| finish(p, norm, options)).collect();
+    let pairs = pairs()
+        .filter_map(|(i, j)| {
+            raw_pair(
+                &PairBits::new(g, i, j),
+                (i, j),
+                &jack,
+                &first,
+                norm,
+                options,
+            )
+        })
+        .map(|raw| finish(raw, norm, options))
+        .collect();
     Ok(ReadResult {
         norm_value: norm,
         pairs,

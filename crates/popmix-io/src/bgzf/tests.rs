@@ -87,3 +87,47 @@ fn a_plain_gzip_member_after_bgzf_is_refused() {
     let err = read_all(&file).unwrap_err();
     assert!(err.to_string().contains("BGZF block 3"), "{err}");
 }
+
+/// bgzip's end-of-file member, as the SAM/BAM specification (section
+/// 4.1.2) gives it.
+const SPEC_EOF: [u8; 28] = [
+    0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0, 0x1b, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+    0, 0,
+];
+
+fn written(data: &[u8], batch: usize, pieces: usize) -> Vec<u8> {
+    let mut w = BgzfWriter::with_batch(Vec::new(), batch);
+    for piece in data.chunks(data.len().div_ceil(pieces).max(1)) {
+        w.write_all(piece).unwrap();
+    }
+    w.finish().unwrap()
+}
+
+#[test]
+fn what_is_written_over_several_batches_reads_back() {
+    let data = text(200_000);
+    assert!(data.len() > 3 * 4 * BLOCK_DATA);
+    assert_eq!(read_all(&written(&data, 4, 7)).unwrap(), data);
+}
+
+#[test]
+fn what_is_written_is_bgzf_ending_with_the_eof_member() {
+    let file = written(&text(20_000), 4, 3);
+    assert!(is_bgzf(&file));
+    assert_eq!(file[file.len() - 28..], SPEC_EOF);
+}
+
+#[test]
+fn what_is_written_reads_as_plain_gzip() {
+    let data = text(50_000);
+    let mut out = Vec::new();
+    flate2::read::MultiGzDecoder::new(&written(&data, 2, 5)[..])
+        .read_to_end(&mut out)
+        .unwrap();
+    assert_eq!(out, data);
+}
+
+#[test]
+fn nothing_written_is_the_eof_member_alone() {
+    assert_eq!(written(&[], 4, 1), SPEC_EOF);
+}

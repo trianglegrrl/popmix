@@ -66,6 +66,7 @@ pub fn rolloff_py(
         |s: &Snp| s.is_autosomal() && chroms.as_ref().is_none_or(|c| c.contains(&s.chromosome));
     let populations = vec![admixed.clone(), refs[0].clone(), refs[1].clone()];
     let (mut source, snps, pops, samples) = open_source_filtered(prefix, &populations, &keep)?;
+    popmix_core::genotypes::require_genetic_map("ROLLOFF", prefix, &snps)?;
     // jackknife weights: the SNPs of each chromosome in the .snp file
     let all_snps = popmix_io::eigenstrat::read_snp_file(format!("{prefix}.snp"))?;
     let options = {

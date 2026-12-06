@@ -18,7 +18,7 @@ use popmix_core::genotypes::{Chromosome, Sex};
 use popmix_core::{GenotypeRows, IoResultExt, Result, Sample, Snp};
 
 /// The VCF file `output` names: itself when it ends in .vcf or .vcf.gz
-/// (gzip-compressed), or `output.vcf`.
+/// (BGZF-compressed, as bgzip writes it), or `output.vcf`.
 // the comparisons are of a lower-cased name
 #[allow(clippy::case_sensitive_file_extension_comparisons)]
 pub fn vcf_output_path(output: &str) -> PathBuf {
@@ -56,17 +56,17 @@ pub fn write_vcf_rows(
     rows: &mut dyn GenotypeRows,
 ) -> Result<()> {
     let path = vcf_output_path(output);
-    let file = File::create(&path).with_path(&path)?;
-    let mut out: Box<dyn Write> = if path.to_string_lossy().to_lowercase().ends_with(".gz") {
-        Box::new(BufWriter::new(flate2::write::GzEncoder::new(
-            file,
-            flate2::Compression::default(),
-        )))
+    let file = BufWriter::new(File::create(&path).with_path(&path)?);
+    if path.to_string_lossy().to_lowercase().ends_with(".gz") {
+        // BGZF, compressed on the thread pool: what bcftools and tabix read
+        let mut out = crate::bgzf::BgzfWriter::new(file);
+        write_vcf_to(&mut out, samples, snps, rows).with_path(&path)?;
+        out.finish().with_path(&path)?;
     } else {
-        Box::new(BufWriter::new(file))
-    };
-    write_vcf_to(&mut out, samples, snps, rows).with_path(&path)?;
-    out.flush().with_path(&path)?;
+        let mut out = file;
+        write_vcf_to(&mut out, samples, snps, rows).with_path(&path)?;
+        out.flush().with_path(&path)?;
+    }
     Ok(())
 }
 

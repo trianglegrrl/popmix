@@ -9,7 +9,8 @@ use popmix_core::{
     F3GenoOptions, F4Mode, GenoPopulations, GenoStats, GenotypeMatrix, GenotypeRows, MatrixRows,
     Sample, Snp,
 };
-use popmix_io::{PackedRows, SnpMajor, SnpMajorRows};
+use popmix_io::tgeno::TgenoReader;
+use popmix_io::{PackedRows, SnpMajor, SnpMajorRows, TgenoRows};
 
 use crate::genotypes::read_genotypes_of;
 use crate::ploidy::{mapped, ploidy_rule, PloidyRule};
@@ -17,6 +18,8 @@ use crate::ploidy::{mapped, ploidy_rule, PloidyRule};
 /// The SNPs, samples and row source for statistics on `populations`.
 pub(crate) enum Source {
     Packed(PackedRows),
+    /// A TGENO read in place, a chunk of SNPs at a time
+    Tgeno(TgenoRows),
     Matrix(GenotypeMatrix, Vec<usize>, Vec<usize>),
 }
 
@@ -70,11 +73,12 @@ fn open_source_filtered_with(
 }
 
 /// A dataset opened once: its samples (with their ploidy set) and SNPs, and
-/// its genotypes, mapped in place or read.
+/// its genotypes, mapped in place (SNP-major files and TGENO) or read.
 pub(crate) struct Opened {
     pub(crate) samples: Vec<Sample>,
     snps: Vec<Snp>,
     file: Option<SnpMajor>,
+    tgeno: Option<TgenoReader>,
     matrix: Option<GenotypeMatrix>,
 }
 
@@ -87,6 +91,15 @@ impl Opened {
                 samples: m.samples,
                 snps: m.snps,
                 file: Some(m.file),
+                tgeno: None,
+                matrix: None,
+            }
+        } else if let Some(reader) = popmix_io::dataset::open_tgeno(prefix)? {
+            Opened {
+                samples: reader.samples().to_vec(),
+                snps: reader.snps().to_vec(),
+                file: None,
+                tgeno: Some(reader),
                 matrix: None,
             }
         } else {
@@ -95,6 +108,7 @@ impl Opened {
                 samples: geno.samples().to_vec(),
                 snps: geno.snps().to_vec(),
                 file: None,
+                tgeno: None,
                 matrix: Some(geno),
             }
         };
@@ -104,16 +118,15 @@ impl Opened {
 
     /// Find the ploidy of the samples of `populations` again, by `rule`.
     pub(crate) fn set_ploidy(&mut self, rule: PloidyRule, populations: &[String]) {
-        match (&self.file, &mut self.matrix) {
-            (Some(file), _) => {
-                let pops: Vec<&str> = populations.iter().map(String::as_str).collect();
-                rule.apply_mapped(file, &mut self.samples, &pops);
-            }
-            (None, Some(m)) => {
+        let pops: Vec<&str> = populations.iter().map(String::as_str).collect();
+        match (&self.file, &self.tgeno, &mut self.matrix) {
+            (Some(file), _, _) => rule.apply_mapped(file, &mut self.samples, &pops),
+            (None, Some(reader), _) => rule.apply_tgeno(reader, &mut self.samples, &pops),
+            (None, None, Some(m)) => {
                 rule.apply(m);
                 self.samples = m.samples().to_vec();
             }
-            (None, None) => unreachable!("a dataset is mapped or read"),
+            (None, None, None) => unreachable!("a dataset is mapped or read"),
         }
     }
 }
@@ -130,6 +143,7 @@ pub(crate) fn source_of(
         samples,
         snps,
         file,
+        tgeno,
         matrix,
     } = opened;
     let index = |pop: &str| populations.iter().position(|p| p == pop);
@@ -166,13 +180,14 @@ pub(crate) fn source_of(
         .filter(|(_, &k)| k)
         .map(|(s, _)| s)
         .collect();
-    let source = match (file, matrix) {
-        (Some(file), _) => Source::Packed(SnpMajorRows::from_file(file, keep, selected)?),
-        (None, Some(m)) => {
+    let source = match (file, tgeno, matrix) {
+        (Some(file), _, _) => Source::Packed(SnpMajorRows::from_file(file, keep, selected)?),
+        (None, Some(reader), _) => Source::Tgeno(TgenoRows::new(reader, keep, selected)?),
+        (None, None, Some(m)) => {
             let rows = (0..keep.len()).filter(|&i| keep[i]).collect();
             Source::Matrix(m, rows, selected)
         }
-        (None, None) => unreachable!("a dataset is mapped or read"),
+        (None, None, None) => unreachable!("a dataset is mapped or read"),
     };
     let pops = GenoPopulations {
         names: populations.to_vec(),
@@ -185,9 +200,18 @@ pub(crate) fn source_of(
 pub(crate) fn rows_of(source: &mut Source) -> Box<dyn GenotypeRows + '_> {
     match source {
         Source::Packed(rows) => Box::new(RowsRef(rows)),
+        Source::Tgeno(rows) => Box::new(TgenoRef(rows)),
         Source::Matrix(m, snps, samples) => {
             Box::new(MatrixRows::new(m, snps.clone(), samples.clone()))
         }
+    }
+}
+
+struct TgenoRef<'a>(&'a mut TgenoRows);
+
+impl GenotypeRows for TgenoRef<'_> {
+    fn next_row(&mut self, out: &mut [u8]) -> popmix_core::Result<()> {
+        self.0.next_row(out)
     }
 }
 
@@ -209,6 +233,7 @@ where
 {
     match source {
         Source::Packed(mut rows) => f(&mut rows),
+        Source::Tgeno(mut rows) => f(&mut rows),
         Source::Matrix(m, snps, samples) => f(&mut MatrixRows::new(&m, snps, samples)),
     }
     .map_err(PyErr::from)

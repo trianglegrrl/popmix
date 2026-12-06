@@ -94,6 +94,13 @@ pub enum Warning {
     /// the smaller one's SNPs: the merge keeps only those, a panel of its
     /// own (TASKS.md H9).
     PanelsDiffer { shared: usize, smaller: usize },
+    /// f2 blocks keep `kept` of the `read` SNPs, less than
+    /// [`MIN_SNPS_KEPT`] of them, with `maxmiss` below 1.
+    FewSnpsKept {
+        kept: usize,
+        read: usize,
+        maxmiss: f64,
+    },
     /// Samples that build the PCA's axes while missing much of their data;
     /// low-coverage samples are better projected (TASKS.md H10).
     LowCoveragePcaSamples { samples: usize, max_fraction: f64 },
@@ -169,6 +176,30 @@ pub fn check_king_snps(snps: &[u64], warn: &mut dyn FnMut(Warning)) {
         warn(Warning::KingFewSnps {
             pairs: few.len(),
             fewest,
+        });
+    }
+}
+
+/// Smallest share of the SNPs read that f2 blocks keep before
+/// [`Warning::FewSnpsKept`].
+pub const MIN_SNPS_KEPT: f64 = 0.1;
+
+/// Warn when f2 blocks keep `kept` of the `read` SNPs and that is less than
+/// [`MIN_SNPS_KEPT`] of them, where `maxmiss` (below 1) may be why: SNPs
+/// missing in a population are dropped. Not with a list of SNPs to keep,
+/// which chooses its own.
+pub fn check_snps_kept(
+    kept: usize,
+    read: usize,
+    maxmiss: f64,
+    keep_list: bool,
+    warn: &mut dyn FnMut(Warning),
+) {
+    if !keep_list && maxmiss < 1.0 && kept > 0 && (kept as f64) < MIN_SNPS_KEPT * read as f64 {
+        warn(Warning::FewSnpsKept {
+            kept,
+            read,
+            maxmiss,
         });
     }
 }
@@ -592,6 +623,28 @@ impl fmt::Display for Warning {
                  gives no standard error, and its kinship from so few SNPs is noisy; for \
                  low-coverage samples use --method read"
             ),
+            Warning::FewSnpsKept {
+                kept,
+                read,
+                maxmiss,
+            } => {
+                let rule = if *maxmiss == 0.0 {
+                    "with maxmiss 0 a SNP missing in any population is dropped".to_string()
+                } else {
+                    format!(
+                        "with maxmiss {maxmiss} a SNP missing in more than that share of the \
+                         populations is dropped"
+                    )
+                };
+                write!(
+                    f,
+                    "f2 blocks keep {kept} of the {read} SNPs read ({:.2}%): {rule}, so a few \
+                     populations with little data leave few SNPs, and every statistic rests on \
+                     these alone. Raise maxmiss, or extract the populations of each model on \
+                     their own",
+                    *kept as f64 / *read as f64 * 100.0
+                )
+            }
             Warning::PanelsDiffer { shared, smaller } => write!(
                 f,
                 "file A and file B share {shared} SNPs, {:.0}% of the smaller panel ({smaller}): \

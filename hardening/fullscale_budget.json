@@ -1,0 +1,147 @@
+{
+ "machine": "GCP c3-standard-44 (44 vCPUs, 172 GB), pd-balanced disk, 44 threads",
+ "popmix": "1.1.0 with the Q6 fixes",
+ "date": "2026-12-06",
+ "data": {
+  "aadr": "AADR v66.p1 1240K TGENO (23,089 samples, 1,233,013 SNPs)",
+  "g1k": "1000 Genomes 30x phased panel, GRCh38, chromosomes 1-22 concatenated (3,202 samples, 61,599,150 biallelic SNPs)"
+ },
+ "note": "g_pca (3,202 x 61.6M SNPs) is left out: stopped at 90 minutes, about 3.9 hours projected. a_extract_f2_all exits 1 by design (no SNP in all 3,898 groups at maxmiss 0); g_dates exits 1 by design (no genetic map). Peak memory is GNU time's maximum resident set, which counts pages of files read in place: g_extract_f2's 54.5 GB is mostly its 49 GB input mapped, and it finishes under a 16 GB cap.",
+ "steps": {
+  "a_info": {
+   "exit": 0,
+   "wall_s": 0.2,
+   "peak_rss_gb": 0.23
+  },
+  "a_populations": {
+   "exit": 0,
+   "wall_s": 0.2,
+   "peak_rss_gb": 0.23
+  },
+  "a_samples": {
+   "exit": 0,
+   "wall_s": 85.2,
+   "peak_rss_gb": 6.42
+  },
+  "a_convertf_packed": {
+   "exit": 0,
+   "wall_s": 11.3,
+   "peak_rss_gb": 0.53
+  },
+  "a_convertf_plink": {
+   "exit": 0,
+   "wall_s": 11.7,
+   "peak_rss_gb": 0.51
+  },
+  "a_convertf_vcf": {
+   "exit": 0,
+   "wall_s": 288.2,
+   "peak_rss_gb": 0.37
+  },
+  "a_convertf_relabel": {
+   "exit": 0,
+   "wall_s": 11.3,
+   "peak_rss_gb": 0.54
+  },
+  "a_pca": {
+   "exit": 0,
+   "wall_s": 362.6,
+   "peak_rss_gb": 7.91
+  },
+  "a_king": {
+   "exit": 0,
+   "wall_s": 447.7,
+   "peak_rss_gb": 35.51
+  },
+  "a_admixture": {
+   "exit": 0,
+   "wall_s": 2568.3,
+   "peak_rss_gb": 6.92
+  },
+  "a_extract_f2_497": {
+   "exit": 0,
+   "wall_s": 23.2,
+   "peak_rss_gb": 6.64
+  },
+  "a_qpadm": {
+   "exit": 0,
+   "wall_s": 0.2,
+   "peak_rss_gb": 0.19
+  },
+  "a_qpdstat": {
+   "exit": 0,
+   "wall_s": 0.8,
+   "peak_rss_gb": 0.98
+  },
+  "a_outgroup_f3": {
+   "exit": 0,
+   "wall_s": 15.8,
+   "peak_rss_gb": 0.98
+  },
+  "a_dstat_matrix": {
+   "exit": 0,
+   "wall_s": 15.7,
+   "peak_rss_gb": 0.98
+  },
+  "a_read": {
+   "exit": 0,
+   "wall_s": 5991.8,
+   "peak_rss_gb": 143.58
+  },
+  "a_dates": {
+   "exit": 0,
+   "wall_s": 244.1,
+   "peak_rss_gb": 1.41
+  },
+  "a_rolloff": {
+   "exit": 0,
+   "wall_s": 211.4,
+   "peak_rss_gb": 0.77
+  },
+  "a_sfs": {
+   "exit": 0,
+   "wall_s": 2.1,
+   "peak_rss_gb": 1.1
+  },
+  "a_extract_f2_all": {
+   "exit": 1,
+   "wall_s": 52.8,
+   "peak_rss_gb": 16.82
+  },
+  "g_populations": {
+   "exit": 0,
+   "wall_s": 0.1,
+   "peak_rss_gb": 0.06
+  },
+  "g_convertf": {
+   "exit": 0,
+   "wall_s": 446.8,
+   "peak_rss_gb": 59.23
+  },
+  "g_samples": {
+   "exit": 0,
+   "wall_s": 342.7,
+   "peak_rss_gb": 9.66
+  },
+  "g_extract_f2": {
+   "exit": 0,
+   "wall_s": 60.7,
+   "peak_rss_gb": 54.51
+  },
+  "g_king": {
+   "exit": 0,
+   "wall_s": 517.3,
+   "peak_rss_gb": 75.43
+  },
+  "g_info": {
+   "exit": 0,
+   "wall_s": 364.3,
+   "peak_rss_gb": 0.17
+  },
+  "g_dates": {
+   "exit": 1,
+   "wall_s": 7.1,
+   "peak_rss_gb": 9.61
+  }
+ }
+}
