@@ -4835,7 +4835,7 @@ third_party_libraries:
 
       '
 - package_name: popmix-core
-  package_version: 1.0.1
+  package_version: 1.1.0
   repository: https://github.com/trianglegrrl/popmix
   license: MIT AND BSD-3-Clause
   licenses:
@@ -4920,7 +4920,7 @@ third_party_libraries:
 
       '
 - package_name: popmix-io
-  package_version: 1.0.1
+  package_version: 1.1.0
   repository: https://github.com/trianglegrrl/popmix
   license: MIT AND BSD-3-Clause
   licenses:
