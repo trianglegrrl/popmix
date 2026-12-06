@@ -1042,7 +1042,12 @@ either, and popmix does not reproduce it.
 ## mergeit (AdmixTools 8.0.2)
 
 `popmix merge` is checked against mergeit (tests/golden/formats/
-generate_merge.sh); `plink --bmerge` stops at the first SNP whose alleles
+generate_merge.sh), and on real files: 40 AADR genomes on chromosome 22
+merged with the same people in 1000 Genomes phase 3, with file B's SNPs
+renamed to AADR's at the same position, keep the same 15,620 SNPs in both
+tools and differ at none of 1,249,600 genotypes, through 15,620 swapped
+allele pairs, 173 A/T and C/G SNPs and 9 mismatched alleles left out
+(TASKS.md Q5). `plink --bmerge` stops at the first SNP whose alleles
 need reconciling and so serves only to show the SNPs PLINK would ask to
 `--flip`.
 
@@ -1060,6 +1065,22 @@ need reconciling and so serves only to show the SNPs PLINK would ask to
   (`tests/golden/formats/merge_ambiguous`, TASKS.md H5).
 - **Monomorphic SNPs.** The unknown allele (PLINK `0`, EIGENSTRAT `X`, VCF
   `.`) is taken from the other file.
+
+### Corrected
+
+- **Files on different genome builds are refused.** Pairing by position
+  (below) pairs unrelated SNPs when the files are on different builds, and
+  the third or so whose alleles agree by chance would be merged as one SNP.
+  On chromosome 22, 40 AADR (GRCh37) genomes against the same people in
+  the GRCh38 1000 Genomes 30x calls disagree on the alleles of 143 of the
+  374 SNPs at shared positions, and the 229 that agree agree on 39% of
+  genotypes; against the GRCh38 HGDP+1kGP release (pgsc v1), 158 of 409.
+  Against GRCh37 files the same people disagree at 9 of 15,629 (1000
+  Genomes phase 3) and 5 of 15,435 (HGDP+1kGP) and agree on 99.9% and
+  99.4% of genotypes. popmix refuses a merge whose alleles disagree at more
+  than 10% of the shared SNPs (and at 10 or more), and says to lift one
+  file over. mergeit pairs by name, so it keeps nothing of these files,
+  whose SNPs are named by position (`22:16050075`).
 
 ### Interface differences
 

@@ -1170,10 +1170,22 @@ Fixes go into 1.0.1, or 1.1 if the API changes. In this order:
   and 17 extraction errors in both). admixtools2 refuses fewer than 2
   polymorphic SNPs; smartpca's eigenvectors are orthonormal to 1.8e-8 on
   sparse samples (DEVIATIONS.md).
-- [ ] **Q5. Merges across releases and builds:** AADR with HGDP+1kGP
+- [x] **Q5. Merges across releases and builds:** AADR with HGDP+1kGP
   (`/references/pgsc_HGDP+1kGP_v1.tar.zst`), SGDP and 1000G 30x; strand
   flips, A/T and C/G SNPs, mismatched reference alleles, GRCh37 against
   GRCh38. These fail silently, so each must be refused or right.
+  *Done:* 40 AADR genomes on chromosome 22 merged with the same people in
+  1000G phase 3 (GRCh37), 1000G 30x (GRCh38) and HGDP+1kGP on both builds.
+  On GRCh37 the merges are right: the same SNPs and genotypes as mergeit
+  (15,620 SNPs, 0 of 1,249,600 genotypes differ, through swapped alleles,
+  173 A/T and C/G SNPs and 9 mismatched alleles left out), and 99.9% and
+  99.4% of the shared people's genotypes agree. *Found and fixed:* on
+  GRCh38, merge paired unrelated SNPs at shared coordinates, kept the
+  ~60% whose alleles agreed by chance (39% genotype agreement) and only
+  warned that the panels differ; it now refuses a merge whose alleles
+  disagree at more than 10% of shared SNPs (38% and 39% here, 0.06% on
+  one build) and says to lift one file over. SGDP is covered as AADR's
+  267 SGDP genomes (`S_*.DG`); no separate SGDP release was merged.
 - [ ] **Q6. Full scale and profiling:** all of AADR v66.p1 1240K (~17k
   individuals) and 1000G 30x (~80M sites, GRCh38): peak memory, streaming,
   thread scaling and time for every command next to the reference tools;

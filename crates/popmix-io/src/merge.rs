@@ -309,6 +309,7 @@ pub fn plan_merge_on(
         )));
     }
     let (merged_snps, mut stats) = build_snp_intersection_on(snps_a, snps_b, strand_check);
+    check_same_build(&stats)?;
     if merged_snps.is_empty() {
         return Err(PopmixError::data(
             "No overlapping SNPs found between the two files",
@@ -318,6 +319,41 @@ pub fn plan_merge_on(
     samples.extend(samples_b.iter().cloned());
     stats.samples_total = samples.len();
     Ok((merged_snps, samples, stats))
+}
+
+/// Most mismatched alleles, as a fraction of the shared SNPs whose alleles
+/// can be compared, of two files on one genome build. Files on one build
+/// disagree at well under 1% (AADR against 1000 Genomes phase 3 on
+/// chromosome 22: 9 of 15,629); a SNP paired with an unrelated one at the
+/// same coordinate of another build disagrees about a third of the time
+/// (AADR against the GRCh38 1000 Genomes 30x: 140 of 369).
+pub const MAX_ALLELE_MISMATCH: f64 = 0.1;
+
+/// Fewest mismatched alleles that can refuse a merge: a handful at a few
+/// shared SNPs are left out, not taken for another build.
+pub const MIN_MISMATCHES_FOR_BUILD: usize = 10;
+
+/// Refuses a merge whose files disagree on the alleles of more than
+/// [`MAX_ALLELE_MISMATCH`] of their shared SNPs: SNPs are paired by
+/// position, so files on different genome builds pair unrelated SNPs, and
+/// the third or so of those whose alleles happen to agree would be merged
+/// as one SNP.
+pub fn check_same_build(stats: &MergeStats) -> Result<()> {
+    let compared = stats.snps_identical + stats.snps_flipped + stats.snps_mismatch;
+    let mismatched = stats.snps_mismatch;
+    if mismatched < MIN_MISMATCHES_FOR_BUILD
+        || (mismatched as f64) <= MAX_ALLELE_MISMATCH * compared as f64
+    {
+        return Ok(());
+    }
+    Err(PopmixError::data(format!(
+        "file A and file B disagree on the alleles of {mismatched} of the {compared} SNPs at \
+         positions they share ({:.0}%), where files on one genome build disagree at well \
+         under 1%: they are probably on different genome builds (GRCh37 and GRCh38, say), \
+         whose SNPs at one position are unrelated; lift one over to the other's build \
+         before merging",
+        100.0 * mismatched as f64 / compared as f64
+    )))
 }
 
 /// Merge two genotype matrices

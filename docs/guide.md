@@ -284,6 +284,15 @@ recoded, a SNP reported on the other strand is complemented, the unknown
 allele of a monomorphic SNP (PLINK `0`, EIGENSTRAT `X`) is filled in, and
 A/T, C/G and third-allele SNPs are left out and counted.
 
+SNPs are paired by chromosome and position, so both files must be on one
+genome build. Files on different builds (GRCh37 and GRCh38) pair unrelated
+SNPs that happen to share a coordinate, and about a third of those disagree
+on their alleles; files on one build disagree at well under 1%. When more
+than 10% of the shared SNPs disagree, merge stops with an error rather
+than write the SNPs that agree by chance. Lift one file over to the other's
+build (UCSC liftOver, or the `+liftover` plugin for bcftools) and merge
+again.
+
 ### `popmix extract-f2`
 
 Extract F2 blocks for downstream analyses. This is the recommended first step for large datasets.

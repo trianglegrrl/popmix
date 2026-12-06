@@ -432,3 +432,77 @@ fn test_merge_no_overlap_error() {
         .to_string()
         .contains("No overlapping SNPs"));
 }
+
+/// File A of `shared` A/G SNPs on chromosome 1, and file B with the same
+/// positions, its alleles A/C at the first `mismatched` of them.
+fn panels_disagreeing_at(shared: u32, mismatched: u32) -> (Vec<Snp>, Vec<Snp>) {
+    let a = (1..=shared)
+        .map(|k| make_snp(1, 100 * k, 'A', 'G'))
+        .collect();
+    let b = (1..=shared)
+        .map(|k| make_snp(1, 100 * k, 'A', if k <= mismatched { 'C' } else { 'G' }))
+        .collect();
+    (a, b)
+}
+
+#[test]
+fn a_merge_whose_alleles_disagree_at_many_shared_snps_is_refused_as_another_build() {
+    let (snps_a, snps_b) = panels_disagreeing_at(100, 11);
+    let err = plan_merge(
+        &[make_sample("a", "P")],
+        &snps_a,
+        &[make_sample("b", "P")],
+        &snps_b,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        err.contains(
+            "file A and file B disagree on the alleles of 11 of the 100 SNPs at positions they \
+             share (11%)"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn the_refusal_names_the_build_and_the_remedy() {
+    let (snps_a, snps_b) = panels_disagreeing_at(100, 11);
+    let err = plan_merge(
+        &[make_sample("a", "P")],
+        &snps_a,
+        &[make_sample("b", "P")],
+        &snps_b,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("different genome builds"), "{err}");
+    assert!(err.contains("lift one over"), "{err}");
+}
+
+#[test]
+fn a_few_mismatched_alleles_are_left_out_not_refused() {
+    let (snps_a, snps_b) = panels_disagreeing_at(100, 10);
+    let (merged, _, stats) = plan_merge(
+        &[make_sample("a", "P")],
+        &snps_a,
+        &[make_sample("b", "P")],
+        &snps_b,
+    )
+    .unwrap();
+    assert_eq!(merged.len(), 90);
+    assert_eq!(stats.snps_mismatch, 10);
+}
+
+#[test]
+fn too_few_mismatches_to_judge_a_build_are_left_out_not_refused() {
+    let (snps_a, snps_b) = panels_disagreeing_at(20, 9);
+    let (merged, _, _) = plan_merge(
+        &[make_sample("a", "P")],
+        &snps_a,
+        &[make_sample("b", "P")],
+        &snps_b,
+    )
+    .unwrap();
+    assert_eq!(merged.len(), 11);
+}
