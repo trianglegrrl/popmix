@@ -5,7 +5,7 @@ description: Population-genetics analyses of genotype data with popmix, from the
 
 # popmix
 
-This skill documents popmix 1.1.0.
+This skill documents popmix 1.1.1.
 
 popmix is an MIT-licensed reimplementation of the standard tools for
 ancient and present-day population genetics: admixtools2 (f-statistics,

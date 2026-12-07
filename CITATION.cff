@@ -12,7 +12,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-1194-8003"
 license: [MIT, BSD-3-Clause]
 repository-code: "https://github.com/trianglegrrl/popmix"
-version: 1.1.0
+version: 1.1.1
 doi: "10.5281/zenodo.24789451"
 keywords:
   - population genetics

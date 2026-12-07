@@ -8,7 +8,7 @@ repository.workspace = true
 description = "File format I/O for population genetics data (PLINK, EIGENSTRAT, PACKEDANCESTRYMAP)"
 
 [dependencies]
-popmix-core = { path = "../popmix-core", version = "=1.1.0" }
+popmix-core = { path = "../popmix-core", version = "=1.1.1" }
 ndarray = { workspace = true }
 memmap2 = { workspace = true }
 rayon = { workspace = true }

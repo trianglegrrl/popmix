@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "popmix"
-version = "1.1.0"
+version = "1.1.1"
 description = "Population genetics F-statistics and admixture analysis toolkit"
 readme = "README.md"
 authors = [{ name = "Alaina Hardie" }]
