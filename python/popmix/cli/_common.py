@@ -77,7 +77,7 @@ def _pairs(path: str) -> dict[str, str]:
     out = {}
     for fields in _lines(path):
         if len(fields) < 2:
-            raise click.BadParameter(f"{path}: each line needs a name and its new population, got {fields[0]!r}")
+            raise click.BadParameter(f"{path}: each line needs two fields, a name and its new label; got {fields[0]!r}")
         out[fields[0]] = fields[1]
     return out
 
@@ -151,8 +151,8 @@ snp_filter_options = [
     click.option("--keep-snps", type=click.Path(exists=True, dir_okay=False), default=None, expose_value=False,
                  callback=_store_snp_filter,
                  help="Use only the SNP IDs in this file (one per line, or a .snp/.bim file); overrides "
-                      "--maxmiss, --minmaf, --maxmaf, --transversions-only and the autosome restriction, as "
-                      "admixtools2 keepsnps"),
+                      "--maxmiss, --minmaf, --maxmaf, --transversions-only, --transitions-only and the "
+                      "autosome restriction, as admixtools2 keepsnps"),
     click.option("--exclude-snps", type=click.Path(exists=True, dir_okay=False), default=None,
                  expose_value=False, callback=_store_snp_filter,
                  help="Never use the SNP IDs in this file (one per line, or a .snp/.bim file)"),
@@ -167,7 +167,7 @@ def _pseudohaploid() -> str:
 pseudohaploid_option = click.option(
     "--pseudohaploid", type=click.Choice(["detect", "admixtools2", "diploid"]), default="detect",
     expose_value=False, callback=_store_pseudohaploid,
-    help="With --input: which samples count one allele per SNP. detect (default): those with no "
+    help="When reading genotypes: which samples count one allele per SNP. detect (default): those with no "
          "heterozygous call; admixtools2: none among the first 1,000 SNPs, which also catches some "
          "diploid genomes; diploid: none")
 
@@ -195,6 +195,26 @@ def f2_source_options(command):
     return command
 
 
+# The options that act on genotypes: f2 blocks saved by 'popmix extract-f2'
+# were filtered when they were made, so with --f2-dir these would do nothing.
+GENOTYPE_OPTIONS = ("block_size", "maxmiss", "all_chromosomes", "pseudohaploid", "transversions_only",
+                    "transitions_only", "minmaf", "maxmaf", "keep_snps", "exclude_snps", "keep_inds", "exclude_inds",
+                    "relabel", "relabel_pops")
+
+
+def refuse_genotype_options(f2_dir: str | None) -> None:
+    """Refuse, with --f2-dir, the genotype options the running command was given."""
+    if f2_dir is None:
+        return
+    ctx = click.get_current_context()
+    given = [p.opts[0] for p in ctx.command.params if p.name in GENOTYPE_OPTIONS
+             and ctx.get_parameter_source(p.name) not in (None, click.core.ParameterSource.DEFAULT)]
+    if given:
+        verb = "acts" if len(given) == 1 else "act"
+        raise click.UsageError(f"{', '.join(given)} {verb} on genotypes (--input); f2 blocks saved by "
+                               "'popmix extract-f2' (--f2-dir) were filtered when they were made")
+
+
 def load_f2_blocks(input_prefix: str | None, f2_dir: str | None, populations: list,
                    block_size: float, maxmiss: float, all_chromosomes: bool):
     """f2 blocks for POPULATIONS, as admixtools2's extract_f2() computes them.
@@ -208,6 +228,7 @@ def load_f2_blocks(input_prefix: str | None, f2_dir: str | None, populations: li
         raise click.UsageError("Missing --input (genotypes) or --f2-dir (saved f2 blocks)")
     if input_prefix is not None and f2_dir is not None:
         raise click.UsageError("Give --input or --f2-dir, not both")
+    refuse_genotype_options(f2_dir)
     pops = list(dict.fromkeys(populations))
     if f2_dir is not None:
         available = set(pm.read_f2_populations(f2_dir))
@@ -240,9 +261,8 @@ def stat_source_options(command):
     """Options that say where a statistic scan gets its data: genotypes or saved f2 blocks."""
     options = [
         click.option("--input", "-i", "input_prefix", default=None,
-                     help="Genotype prefix; statistics are computed from the genotypes, each with "
-                          "the SNPs that have data in its populations (as admixtools2 qpdstat/qp3pop "
-                          "on genotypes)"),
+                     help="Genotype prefix: each statistic uses the SNPs with data in its populations "
+                          "(as admixtools2 qpdstat/qp3pop on genotypes)"),
         click.option("--f2-dir", default=None, type=click.Path(exists=True, file_okay=False),
                      help="Use f2 blocks saved by 'popmix extract-f2' instead (f4 and f3 only)"),
         click.option("--block-size", type=float, default=0.05,
@@ -260,6 +280,7 @@ def stat_source(input_prefix: str | None, f2_dir: str | None, populations: list)
     """The genotype prefix, or the saved f2 blocks, for a statistic scan."""
     if (input_prefix is None) == (f2_dir is None):
         raise click.UsageError("Give one of --input (genotypes) or --f2-dir (saved f2 blocks)")
+    refuse_genotype_options(f2_dir)
     pops = list(dict.fromkeys(populations))
     if input_prefix is not None:
         validate_populations(input_prefix, pops)

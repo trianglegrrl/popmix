@@ -62,7 +62,7 @@ def _disjoint(tmp_path: Path) -> str:
 
 
 DROPPED = (r"no f2 block is left for these 4 populations: no SNP passes the filters, or every block holds a "
-           r"pair of populations with no SNP called in both, whose f2 is undefined, and is dropped \(as "
+           r"pair of populations with no SNP called in both, so its f2 is undefined and the block is dropped \(as "
            r"admixtools2 drops it\); leave out the populations with the least data \(popmix samples lists "
            r"each sample's calls\)$")
 

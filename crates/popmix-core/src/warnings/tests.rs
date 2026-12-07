@@ -33,8 +33,8 @@ fn few_blocks_for_the_f4_statistics_warn_past_ten_percent() {
     assert_eq!(
         warned[0].to_string(),
         "77 jackknife blocks for 6 f4 statistics: chi-squared treats their jackknife \
-         covariance as known, which inflates it about 1.10-fold here, so p is too small (use \
-         more blocks or fewer populations)"
+         covariance as known, which inflates the chi-squared about 1.10-fold here, so p is too \
+         small (use more blocks or fewer populations)"
     );
     let warned = collect(|w| check_blocks_for_f4(8, 6, w));
     assert_eq!(
@@ -50,7 +50,7 @@ fn few_chromosomes_warn_below_ten() {
     let warned = collect(|w| check_chromosomes("DATES", 3, w));
     assert_eq!(
         warned[0].to_string(),
-        "DATES: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)"
+        "DATES: the jackknife over 3 chromosomes (fewer than 10) gives a rough standard error"
     );
 }
 
@@ -192,7 +192,7 @@ fn jackknife_fits_that_give_no_date_are_named() {
     let warned = collect(|w| check_jackknife_fits("ROLLOFF", &fits, (0.01, 6000.0), w));
     assert_eq!(
         warned[0].to_string(),
-        "ROLLOFF: with chromosome 1, 11 left out the curve determines no date (its LD rises \
+        "ROLLOFF: with chromosome 1 or 11 left out the curve determines no date (its LD rises \
          with distance, or its best fit is at the edge of the decay searched), so the \
          jackknife built from those fits does not measure the date's error"
     );
@@ -201,6 +201,22 @@ fn jackknife_fits_that_give_no_date_are_named() {
         collect(|w| check_jackknife_fits("ROLLOFF", &fits[2..], (0.01, 6000.0), w)),
         vec![]
     );
+}
+
+#[test]
+fn undated_left_out_fits_are_named_one_or_another() {
+    let named = |chromosomes: &[&str]| {
+        Warning::UndatedJackknifeFits {
+            tool: "DATES".to_string(),
+            chromosomes: chromosomes
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
+        }
+        .to_string()
+    };
+    assert!(named(&["5"]).starts_with("DATES: with chromosome 5 left out the curve"));
+    assert!(named(&["1", "11", "21"]).starts_with("DATES: with chromosome 1, 11 or 21 left out"));
 }
 
 #[test]
@@ -233,12 +249,12 @@ fn a_component_with_eigenvalue_zero_warns() {
         warned[0].to_string(),
         "PCA: PC4 (of 5 asked for) has eigenvalue 0, so its coordinates, and those of the later \
          ones, are arbitrary, and with lsqproject so is every coordinate of the projected samples: \
-         ask for fewer components"
+         ask for at most 3 components"
     );
     assert_eq!(
         collect(|w| check_pca_null_components(&eig, 4, false, w))[0].to_string(),
         "PCA: PC4 (of 4 asked for) has eigenvalue 0, so its coordinates are arbitrary: ask for \
-         fewer components"
+         at most 3 components"
     );
 }
 
@@ -264,8 +280,8 @@ fn king_names_the_samples_without_heterozygotes() {
     assert_eq!(
         w.to_string(),
         "KING-robust needs heterozygous calls: 6 sample(s) have none (pseudo-haploid?), so their \
-         kinship is minus infinity, as in PLINK 2 (S1, S2, S3, S4, S5, ...); use READ (--method \
-         read) for pseudo-haploid data"
+         kinship is minus infinity, as in PLINK 2 (S1, S2, S3, S4, S5, ...); use READ (read_kinship, \
+         --method read) for pseudo-haploid data"
     );
 }
 
@@ -317,7 +333,7 @@ fn a_skipped_vcf_record_warning_says_how_many_and_why() {
     assert_eq!(
         w.to_string(),
         "a.vcf: skipped 5 records that are not biallelic SNPs (2 multiallelic, 3 indels or \
-         symbolic alleles)"
+         other non-ACGT alleles)"
     );
     let gvcf = Warning::VcfRecordsSkipped {
         path: "a.g.vcf".into(),
@@ -328,6 +344,6 @@ fn a_skipped_vcf_record_warning_says_how_many_and_why() {
     assert_eq!(
         gvcf.to_string(),
         "a.g.vcf: skipped 5 records that are not biallelic SNPs (0 multiallelic, 1 indels or \
-         symbolic alleles, 4 gVCF reference blocks)"
+         other non-ACGT alleles, 4 gVCF reference blocks)"
     );
 }

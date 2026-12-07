@@ -18,16 +18,16 @@ pytest tests/python tests/golden --run-slow # everything: about 50 minutes
 
 ## Test Summary
 
-Counted on 2026-10-25 (commit 2491937); `cargo test --workspace` and
+Counted on 2026-12-06 (commit 73bb270); `cargo test --workspace` and
 `pytest --collect-only -q tests/python tests/golden --run-slow` give the
 current numbers.
 
 | Suite | Tests | What | Command |
 |-------|-------|------|---------|
-| Rust | 303 | unit tests, readers and writers, R-compatible numerics, DATES stages against their references | `cargo test --workspace` |
-| Python | 315 | API, CLI, formats, input validation, no-panic property tests, documented commands | `pytest tests/python` |
-| Golden | 471 | every analysis against its reference tool on real data | `pytest tests/golden` |
-| Slow (of the Python and golden) | 288 | AADR configurations, searches and reference runs | add `--run-slow` |
+| Rust | 500 | unit tests, readers and writers, R-compatible numerics, DATES stages against their references | `cargo test --workspace` |
+| Python | 1462 | API, CLI, formats, input validation, no-panic property tests, documented commands | `pytest tests/python` |
+| Golden | 591 | every analysis against its reference tool on real data | `pytest tests/golden` |
+| Slow (of the Python and golden) | 385 | AADR configurations, searches and reference runs | add `--run-slow` |
 
 Golden tests skip when their data is missing: AADR v66.p1 under
 `/references/aadr`, or the genotype files the generators put in the
@@ -65,8 +65,8 @@ tests/
     └── rlang/             # R's RNG and L-BFGS-B, for the R-compatible numerics
 ```
 
-Each reference directory holds the script that generated its files (run
-against the reference tool), so every reference can be regenerated.
+Each reference directory holds the script that ran the reference tool to
+generate its files, so every reference can be regenerated.
 
 ## Running Tests
 
@@ -192,11 +192,11 @@ popmix f2 \
 | `plink` | `.bed`, `.bim`, `.fam` | Binary PLINK |
 | `ped` | `.ped`, `.map` | Text PLINK (allele pairs) |
 | `ancestrymap` | `.ancestrymapgeno`, `.snp`, `.ind` | Sparse format |
-| `vcf` | `.vcf`, `.vcf.gz` | VCF (input only), biallelic SNPs |
+| `vcf` | `.vcf`, `.vcf.gz` | VCF, biallelic SNPs |
 
 ### How they are checked
 
-Every reference file is written by a reference tool, never by popmix:
+A reference tool, never popmix, writes every reference file:
 
 - `tests/golden/test_formats.py`: the same AADR v66.p1 individuals in every
   format (AdmixTools 8 convertf, PLINK 2) give admixtools2's f2 block by
@@ -258,16 +258,17 @@ Configs (`tests/golden/dates/v753/<config>/`):
 
 | Config | Data | qbin | maxdis | DATES v753 | popmix |
 |--------|------|------|--------|------------|--------|
-| chr20_22_q0 | simulated, chr20-22 | 0 | 1.0 | 1.217 ± 3.648 | matches |
-| chr20_22_q10 | simulated, chr20-22 | 10 | 1.0 | 0.751 ± 3.411 | matches |
-| simulation_q0 | simulated genome (true: 50) | 0 | 1.0 | 35.680 ± 6.333 | matches |
-| simulation_q10 | simulated genome (true: 50) | 10 | 1.0 | 35.738 ± 6.346 | matches |
+| chr20_22_q0 | simulated, chr20-22 | 0 | 1.0 | 104.878 ± 40.106 | matches |
+| chr20_22_q10 | simulated, chr20-22 | 10 | 1.0 | 102.157 ± 34.997 | matches |
+| yamnaya_chr21_22_q10 | AADR v66.p1, chr21-22: French = Sardinian + Russia_Samara_EBA_Yamnaya (a source of mixed ploidy, DATES-0004) | 10 | 0.5 | 72.920 ± 31.563 | matches |
+| simulation_q0 | simulated genome (true: 50) | 0 | 1.0 | 43.991 ± 8.381 | matches |
+| simulation_q10 | simulated genome (true: 50) | 10 | 1.0 | 44.026 ± 8.344 | matches |
 | aadr_french_q10 | AADR v66.p1: French.DG = Sardinian.DG + Russia_Samara_EBA_Yamnaya.AG | 10 | 0.5 | 130.737 ± 16.669 | matches |
 
 "matches" means `compat="dates-v753"`. The corrected default differs on the
 two `_q10` configs with maxdis 1.0 (DATES-0001); DEVIATIONS.md has the numbers.
 
-The simulation and AADR configs are `--run-slow` tests.
+The simulation configs and aadr_french_q10 are `--run-slow` tests.
 
 DATES fits the correlations it printed to `.out` (6 decimals) and runs the
 jackknife on estimates printed to `.jin` (3 decimals). Compat mode does the
@@ -285,14 +286,14 @@ reference cache).
 `DATES_BIN` must hold `dates` built with `tests/golden/dates/dates_numbins_fix.patch`,
 the DATES helper scripts, and `dowtjack` (upstream builds it only into `src/`).
 Unpatched v753 reads an uninitialized `numbins` when sizing buffers, so
-`qbin: 0` runs crash or not depending on stack contents. The patch changes
+whether `qbin: 0` runs crash depends on stack contents. The patch changes
 only buffer sizes; mesh-mode output is byte-identical to the unpatched binary.
 
 **Mesh mode (`qbin > 0`) corrects two DATES FFT quirks** (DATES-0001,
 DATES-0002): lags past each chromosome's FFT window wrap around, and the
 last lag is left unscaled. On chr20-22 with maxdis 1.0 the full-data fit is
-3.165 generations in exact mode, 3.160 for popmix's corrected mesh, and
-2.890 for DATES's mesh (`compat="dates-v753"`). Exact mode (`qbin = 0`, the
+102.828 generations in exact mode, 103.199 for popmix's corrected mesh, and
+104.490 for DATES's mesh (`compat="dates-v753"`). Exact mode (`qbin = 0`, the
 default) has neither quirk.
 
 ### Parity and corrections
@@ -332,10 +333,10 @@ Configs (`tests/golden/admixtools2/v2.0.10/<config>/`):
 
 | Config | Populations | SNPs used | Blocks |
 |--------|-------------|-----------|--------|
-| dg_6pop | Han.DG, French.DG, Yoruba.DG, Mbuti.DG, Papuan.DG, Chimp.REF | 1,050,751 | 710 |
-| ancient_5pop | Russia_Samara_EBA_Yamnaya.AG (pseudo-haploid), Sardinian.DG, French.DG, Mbuti.DG, Chimp.REF | 985,987 | 710 |
-| dg_11pop | Druze, Basque, Sardinian, Yoruba, Han, Dinka, Mbuti, Papuan, Karitiana, Ulchi (.DG), Chimp.REF | 1,030,026 | 709 |
-| ancient_maxmiss | as ancient_5pop, `maxmiss = 0.25` (one population may be missing) | 1,047,766 | 711 |
+| dg_6pop | Han.DG, French.DG, Yoruba.DG, Mbuti.DG, Papuan.DG, Chimp.REF | 1,049,890 | 710 |
+| ancient_5pop | Russia_Samara_EBA_Yamnaya.AG (pseudo-haploid), Sardinian.DG, French.DG, Mbuti.DG, Chimp.REF | 998,989 | 710 |
+| dg_11pop | Druze, Basque, Sardinian, Yoruba, Han, Dinka, Mbuti, Papuan, Karitiana, Ulchi (.DG), Chimp.REF | 1,028,664 | 709 |
+| ancient_maxmiss | as ancient_5pop, `maxmiss = 0.25` (one population may be missing) | 1,051,504 | 711 |
 | family_4pop | French, Yoruba, Simulation, Simulation.1 (the family data, chr 20-22, 50 samples) | 18,702 | 50 |
 
 family_4pop is the only config with fewer than 189 samples, where each
@@ -360,11 +361,11 @@ SEs within 1e-12; qpWave chi-squared within 5e-12; qpAdm weights and SEs within
 model and popdrop chi-squared within 5e-11; f4ratio within 5e-14; qpGraph f3
 within 3e-15 (SEs 3e-12), and edge lengths, fitted f3 and score at fixed
 weights within 3e-12; with weights optimized from admixtools2's own random
-starts, every start's score within 3e-12 and weights within 3e-7, and so the
+starts, every start's score within 3e-12 and weights within 3e-7, as are the
 best weights and their low/high range over the starts.
 
-`crates/popmix-core/tests/rcompat_golden.rs` checks the routines qpGraph
-reproduces R with against R 4.5.2 (`tests/golden/rlang/generate_optim.R`):
+`crates/popmix-core/tests/rcompat_golden.rs` checks the routines that let
+qpGraph reproduce R against R 4.5.2 (`tests/golden/rlang/generate_optim.R`):
 `runif` after `set.seed` for five seeds (1500 draws each, exact), and
 `optim(method = "L-BFGS-B")` on eleven bounded problems, with analytic and
 finite-difference gradients, `fnscale`, `lmm`, `factr` and `maxit`: the same
@@ -378,7 +379,7 @@ admixtures, 4 with 1 and 2; 2976 graphs):
 
 | Check | Compared against | Tolerance |
 |-------|------------------|-----------|
-| `test_same_graphs_in_the_same_order` | `generate_all_graphs()`: every graph, in order, by its `graph_hash()` key | exact |
+| `test_same_graphs`, `test_same_order` | `generate_all_graphs()`: every graph, in order, by its `graph_hash()` key | exact |
 | `test_graph_key_of_admixtools2_graphs` | `graph_hash()` key of each admixtools2 graph | exact |
 | `test_qpgraph_at_admixtools2_weights` | `qpgraph()` score of every graph, popmix fitted at admixtools2's best weights | rtol 1e-10, atol 1e-12 (a near-perfect fit's residuals are exact only to the f3 statistics' size) |
 | `test_qpgraph_tree_scores` | `qpgraph()` score of every tree (nothing to optimize) | rtol 1e-10 |
@@ -426,10 +427,10 @@ pops)` itself.
 
 `tests/golden/test_f2_dirs_admixtools2.py` checks admixtools2 f2
 directories: popmix reads admixtools2 `extract_f2()`'s directory of dg_6pop
-(`f2_dir`, `generate_f2_dir.R`) to admixtools2's f2 blocks exactly, which
+(`f2_dir`, `generate_f2_dir.R`) as exactly admixtools2's f2 blocks, which
 match popmix's own (rtol 1e-10, SNP counts exact), and, with `--run-slow`,
-admixtools2's `f2_from_precomp()` reads the directory popmix writes to the
-same values exactly. `tests/python/test_rds.py` checks the R serialization
+admixtools2's `f2_from_precomp()` reads the directory popmix writes as
+exactly the same values. `tests/python/test_rds.py` checks the R serialization
 underneath.
 
 `tests/golden/test_dot_admixtools2.py` checks `write_dot` against
@@ -455,9 +456,9 @@ down, leaves apart), the graph, qpGraph fit and ROLLOFF plots, and
 
 `tests/golden/test_dstat_admixtools2.py` checks `qpdstat` and `qp3pop` given
 a genotype prefix against admixtools2's `qpdstat()` and `qp3pop()` given the
-same prefix (`dstat.json`, from `generate_dstat.R`). These are computed from
-the genotypes, not from f2 blocks: every autosomal SNP is used, blocks are
-formed over all of them, and each statistic uses the SNPs with data in its
+same prefix (`dstat.json`, from `generate_dstat.R`). These scans work from
+the genotypes, not from f2 blocks: they use every autosomal SNP, form blocks
+over all of them, and compute each statistic on the SNPs with data in its
 own populations (`allsnps = TRUE`).
 
 | Check | Compared against | Tolerance |
@@ -475,13 +476,13 @@ ancient_5pop (a pseudo-haploid population) and mixed_ploidy (AADR samples
 relabeled so one population mixes pseudo-haploid and diploid samples, where
 the frequencies, which count every sample as diploid, and the f3 correction,
 which counts a pseudo-haploid sample once, differ; the test rebuilds the
-relabeled .ind beside symlinks to the AADR files). f3 with Chimp.REF (one
-pseudo-haploid sample) as target cannot be estimated in either tool.
+relabeled .ind beside symlinks to the AADR files). Neither tool can
+estimate f3 with Chimp.REF (one pseudo-haploid sample) as target.
 Actual agreement is within rtol 1e-10 everywhere. Regenerate with
 `/usr/bin/Rscript tests/golden/admixtools2/generate_dstat.R [config...]`
 (about 95 s per AADR config).
 
-`tests/python/test_dstats.py` checks what is built on the scans, on the small
+`tests/python/test_dstats.py` checks what popmix builds on the scans, on the small
 dataset: combination generation, the outgroup-f3 and D matrices (symmetry,
 entries equal to the scans), clustering order, heatmaps, and the `qpdstat`,
 `qp3pop`, `outgroup-f3` and `dstat-matrix` commands.
@@ -521,8 +522,8 @@ plot and the `pca` command.
 
 `tests/golden/test_king_plink2.py` checks `king` against PLINK v2.0.0-a.7LM
 (`tests/golden/plink2/<version>/<config>/king.json`, from
-`generate_king.py`): the config's populations are written as PLINK files by
-EIGENSOFT convertf, and PLINK 2 run with `--make-king-table counts` (per-pair
+`generate_king.py`): EIGENSOFT convertf writes the config's populations as
+PLINK files, and PLINK 2 runs on them with `--make-king-table counts` (per-pair
 counts) and `--make-king bin` (the kinship matrix as doubles).
 
 | Check | Compared against | Tolerance |
@@ -542,8 +543,8 @@ PLINK files written by EIGENSOFT convertf. With `compat="readv2-2.01"`: the
 normalization value (rtol 1e-12), the relationship and first-degree type of
 every pair and the overlapping SNPs (exact), and P0, normalized P0, SEs, z
 scores, the share of first-degree windows, effective SNPs, the kinship and
-its interval (rtol 1e-10). Corrected, P0 and kinship are unchanged and only
-the SEs and interval differ. Configs: `family` (49 diploid French and Yoruba
+its interval (rtol 1e-10). The corrected default leaves P0 and kinship
+unchanged and changes only the SEs and interval. Configs: `family` (45 diploid French and Yoruba
 samples) and, with `--run-slow`, `aadr_gurgy` (the 90 pseudo-haploid
 Neolithic France samples of AADR v66.p1 France_Yonne_N.AG and France_N.AG,
 whose Gurgy pedigree has 78 first-degree pairs: 35 called parent-offspring,
@@ -637,7 +638,7 @@ pseudo-haploid sample has one allele per SNP, so FST is undefined for it
 (admixtools2 refuses; popmix returns no FST for its pairs). Regenerate with
 `/usr/bin/Rscript tests/golden/admixtools2/generate_reference.R [config...]`.
 The SNP set depends on which populations are loaded (`maxmiss = 0` drops a
-SNP missing in any of them), so a reference is only valid for its own
+SNP missing in any of them), so a reference is valid only for its own
 population list.
 
 ## Test Data
@@ -795,8 +796,14 @@ Never use AADR v62.0 or v66.0: they hold the 161 genomes of Jacobs et al.
 
 ## Continuous Integration
 
-There is no CI test workflow yet (TASKS.md K1): run the suites above before
-a release. `.github/workflows/release.yml` builds the wheels and the sdist
+`.github/workflows/ci.yml` (TASKS.md K1) runs on every push to main and
+every pull request: the lints once, then on Linux (x86-64 and ARM), macOS
+(Apple Silicon and Intel) and Windows `cargo test --workspace`,
+`pytest tests/python` and `pytest tests/golden`, whose goldens that need AADR
+or a reference tool skip there (`POPMIX_REQUIRE_GOLDEN=1` fails a golden
+whose data ship and that would skip). `aadr-goldens.yml` runs the AADR
+goldens weekly; the rest need a machine with the reference tools, so run
+the suites above before a release. `.github/workflows/release.yml` builds the wheels and the sdist
 and publishes them. A tag `v1.0.0` must name the version in Cargo.toml and
 pyproject.toml, and publishes to PyPI. A test tag `v1.0.0rc1` builds
 1.0.0rc1 (`.github/scripts/set-version.py`), publishes it to TestPyPI only,
@@ -820,9 +827,9 @@ cargo install --locked cargo-mutants@27.1.0
 cargo mutants -p popmix-core -f crates/popmix-core/src/qpadm/fit.rs -j 8 --timeout 300
 ```
 
-The whole set is about 1750 mutants and some hours on 16 cores; it ran on a
-GCP c2d-standard-16 (2026-10-28). Mutants the Rust tests miss can still be
-caught by the golden and Python tests, so each was then applied (`patch
+The whole set is about 1750 mutants and takes some hours on 16 cores; it ran
+on a GCP c2d-standard-16 (2026-10-28). The golden and Python tests can still
+catch mutants the Rust tests miss, so each was then applied (`patch
 -p0`: cargo-mutants' diffs have no `a/` `b/` prefixes) to a full popmix
 build and run against `tests/golden`, then `tests/golden --run-slow
 tests/python`. The 2026-10-28 run:
@@ -875,9 +882,9 @@ If merge tests fail:
 ### DATES Pair Count Mismatch
 
 If pair counts don't match exactly:
-1. Check genetic position storage (should be Morgans, not cM)
+1. Check that genetic positions are stored in Morgans, not cM
 2. Check binning formula: `bin = (int)(distance_morgans / 0.001)`
-3. Use comparison script to find first diverging pair
+3. Use a comparison script to find the first diverging pair
 
 ### Golden Master Test Failures
 
@@ -885,11 +892,11 @@ If pair counts don't match exactly:
    `python tests/golden/aadr/build_aadr_v66p1.py` has built its labelled
    dataset in the reference cache
 2. Verify reference JSON files in `tests/golden/`
-3. Check population names match exactly (e.g., "Han.DG" not "Han")
+3. Check that population names match exactly (e.g., "Han.DG" not "Han")
 
 ### Slow Test Not Running
 
-Make sure to use `--run-slow` flag:
+Pass the `--run-slow` flag:
 ```bash
 pytest tests/ -v --run-slow
 ```
@@ -955,10 +962,9 @@ print(suggestions)
 
 If VCF parsing fails:
 
-1. **Check VCF format version**: Must be VCFv4.x (line starts with `##fileformat=VCFv4`)
-2. **Check header line**: Must have `#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE1...`
-3. **Check GT field**: Must be first field in FORMAT column
-4. **Check genotype format**: Must be `0/0`, `0/1`, `1/1`, `./.`, or phased equivalents
+1. **Check header line**: Must have `#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE1...`
+2. **Check GT field**: Must be in the FORMAT column
+3. **Check genotype format**: Must be `0/0`, `0/1`, `1/1`, `./.`, or phased equivalents
 
 ```python
 import popmix as pm
@@ -969,11 +975,11 @@ print(f"Samples: {geno.n_samples}")
 print(f"SNPs: {geno.n_snps}")
 
 # Check sample names
-print(f"Samples: {[s.name for s in geno.samples]}")
+print(f"Samples: {[s.id for s in geno.samples]}")
 ```
 
 **Common VCF issues:**
-- **Missing FORMAT column**: VCF must have FORMAT field with GT
-- **Multi-allelic sites**: Only biallelic SNPs are supported (ALT should be single allele)
+- **Missing FORMAT column**: The VCF must have a FORMAT field with GT
+- **Multi-allelic sites**: Only biallelic SNPs are supported (ALT should be a single allele)
 - **Gzip detection**: Files ending in `.vcf.gz` are automatically decompressed
 - **Sample names**: Taken from header line columns 10+

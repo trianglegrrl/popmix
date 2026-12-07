@@ -66,8 +66,8 @@ Each row of Q sums to 1. Unsupervised cluster numbers are arbitrary (they
 change with the seed); name them by the populations that load on them.
 Supervised clusters are numbered in the order their reference population's
 first sample appears in the `.ind` (here Yoruba before French, so Q1 is
-Yoruba), not in the order of `--supervised`. Choose K by the lowest CV
-error. A higher log-likelihood is a better fit for the same K and data.
+Yoruba), not in the order of `--supervised`. Choose the K with the lowest CV
+error. For the same K and data, a higher log-likelihood is a better fit.
 
 ## Caveats
 
@@ -75,19 +75,19 @@ error. A higher log-likelihood is a better fit for the same K and data.
   remove close relatives ([kinship](kinship.md)).
 - Pseudo-haploid samples are read as called (homozygous), as ADMIXTURE
   does.
-- `--fixed-p` needs the P of a run on exactly the same SNPs: SNPs with no
-  genotype in the samples used are left out, so a different
-  `--populations` set can change the SNPs and the projection then fails
-  (on the family data, the simulated samples miss every call at some SNPs
+- `--fixed-p` needs the P of a run on exactly the same SNPs. popmix leaves
+  out SNPs with no genotype in the samples used, so a different
+  `--populations` set can change the SNPs and make the projection fail.
+  On the family data, the simulated samples miss every call at some SNPs
   the reference samples have, so they are projected with the samples of
-  the run).
+  the run.
 - Different random starts can end at different local maxima for larger K;
   run several seeds and keep the best log-likelihood
-  ([ADMIXTURE optimizer differences](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#differences-in-the-optimizer-not-deviations)).
+  ([ADMIXTURE optimizer differences](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#differences-in-the-optimizer-not-deviations-1)).
 - CV folds come from popmix's random numbers, not ADMIXTURE's, so CV errors
   agree with ADMIXTURE's only as closely as two random splits.
-- Q and P are kept within [1e-5, 1 - 1e-5], so supervised references show
-  0.99999.
+- popmix keeps Q and P within [1e-5, 1 - 1e-5], so supervised references
+  show 0.99999.
 
 ## Reference
 

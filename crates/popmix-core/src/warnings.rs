@@ -460,7 +460,7 @@ impl fmt::Display for Warning {
                 write!(
                     f,
                     "{}: skipped {} records that are not biallelic SNPs ({multiallelic} \
-                     multiallelic, {not_snp} indels or symbolic alleles",
+                     multiallelic, {not_snp} indels or other non-ACGT alleles",
                     path.display(),
                     multiallelic + not_snp + reference_blocks
                 )?;
@@ -480,9 +480,9 @@ impl fmt::Display for Warning {
                     write!(
                         f,
                         "{blocks} jackknife blocks for {statistics} f4 statistics: chi-squared \
-                         treats their jackknife covariance as known, which inflates it about \
-                         {inflation:.2}-fold here, so p is too small (use more blocks or fewer \
-                         populations)"
+                         treats their jackknife covariance as known, which inflates the \
+                         chi-squared about {inflation:.2}-fold here, so p is too small (use more \
+                         blocks or fewer populations)"
                     )
                 } else {
                     write!(
@@ -498,8 +498,8 @@ impl fmt::Display for Warning {
                 chromosomes,
             } => write!(
                 f,
-                "{analysis}: the jackknife over {chromosomes} chromosomes gives a rough standard \
-                 error (fewer than {MIN_JACKKNIFE_CHROMOSOMES})"
+                "{analysis}: the jackknife over {chromosomes} chromosomes (fewer than \
+                 {MIN_JACKKNIFE_CHROMOSOMES}) gives a rough standard error"
             ),
             Warning::OneAllele {
                 population,
@@ -546,13 +546,21 @@ impl fmt::Display for Warning {
                  {generations:.4} generations reported is not a date",
                 test.f, test.p, test.bins
             ),
-            Warning::UndatedJackknifeFits { tool, chromosomes } => write!(
-                f,
-                "{tool}: with chromosome {} left out the curve determines no date (its LD rises \
-                 with distance, or its best fit is at the edge of the decay searched), so the \
-                 jackknife built from those fits does not measure the date's error",
-                chromosomes.join(", ")
-            ),
+            Warning::UndatedJackknifeFits { tool, chromosomes } => {
+                // each left out on its own: "1, 11 or 21"
+                let named = match chromosomes.split_last() {
+                    Some((last, rest)) if !rest.is_empty() => {
+                        format!("{} or {last}", rest.join(", "))
+                    }
+                    _ => chromosomes.join(""),
+                };
+                write!(
+                    f,
+                    "{tool}: with chromosome {named} left out the curve determines no date (its LD \
+                     rises with distance, or its best fit is at the edge of the decay searched), so \
+                     the jackknife built from those fits does not measure the date's error"
+                )
+            }
             Warning::EmptyLdBins {
                 tool,
                 empty,
@@ -570,7 +578,7 @@ impl fmt::Display for Warning {
                     f,
                     "KING-robust needs heterozygous calls: {} sample(s) have none (pseudo-haploid?), \
                      so their kinship is minus infinity, as in PLINK 2 ({}{more}); use READ \
-                     (--method read) for pseudo-haploid data",
+                     (read_kinship, --method read) for pseudo-haploid data",
                     samples.len(),
                     shown.join(", ")
                 )
@@ -578,18 +586,20 @@ impl fmt::Display for Warning {
             Warning::ReadFewPairs { pairs } => write!(
                 f,
                 "READ: normalized by {pairs} pairs (fewer than {MIN_READ_PAIRS}); its thresholds \
-                 take the norm to be unrelated pairs, so with this few, or with many relatives, the \
-                 degrees are unreliable (give a norm value from a larger set)"
+                 take the norm to be the P0 of unrelated pairs, so with this few pairs, or with \
+                 many relatives, the degrees are unreliable (give the P0 of unrelated pairs from a \
+                 larger set as norm_value, --norm-value)"
             ),
             Warning::ProjectionMissingData {
                 samples,
                 max_fraction,
             } => write!(
                 f,
-                "{samples} projected sample(s) miss more than 10% of the PCA's SNPs (up to {:.0}%): \
-                 projection by dot product counts a missing genotype as 0, which pulls a sample \
-                 toward the origin in proportion; project by least squares (lsqproject, \
+                "{samples} projected sample(s) miss more than {:.0}% of the PCA's SNPs (up to \
+                 {:.0}%): projection by dot product counts a missing genotype as 0, which pulls a \
+                 sample toward the origin in proportion; project by least squares (lsqproject, \
                  --lsqproject)",
+                MAX_PROJECTION_MISSING * 100.0,
                 max_fraction * 100.0
             ),
             Warning::PcaNullComponent {
@@ -599,12 +609,17 @@ impl fmt::Display for Warning {
             } => write!(
                 f,
                 "PCA: PC{first} (of {asked} asked for) has eigenvalue 0, so its coordinates{} are \
-                 arbitrary{}: ask for fewer components",
+                 arbitrary{}: ask for {}",
                 if first < asked { ", and those of the later ones," } else { "" },
                 if *lsqproject {
                     ", and with lsqproject so is every coordinate of the projected samples"
                 } else {
                     ""
+                },
+                if *first > 1 {
+                    format!("at most {} components", first - 1)
+                } else {
+                    "fewer components".to_string()
                 }
             ),
             Warning::LowCoveragePcaSamples {
@@ -614,14 +629,14 @@ impl fmt::Display for Warning {
                 f,
                 "{samples} PCA sample(s) miss more than half of the SNPs (up to {:.0}%): the axes are \
                  best built from well-covered samples, with low-coverage ones projected \
-                 (--project-pops, with --lsqproject)",
+                 (project_pops with lsqproject, --project-pops --lsqproject)",
                 max_fraction * 100.0
             ),
             Warning::KingFewSnps { pairs, fewest } => write!(
                 f,
                 "{pairs} pair(s) share fewer than {MIN_KING_SNPS} SNPs (as few as {fewest}): KING-robust \
                  gives no standard error, and its kinship from so few SNPs is noisy; for \
-                 low-coverage samples use --method read"
+                 low-coverage samples use READ (read_kinship, --method read)"
             ),
             Warning::FewSnpsKept {
                 kept,
@@ -647,9 +662,9 @@ impl fmt::Display for Warning {
             }
             Warning::PanelsDiffer { shared, smaller } => write!(
                 f,
-                "file A and file B share {shared} SNPs, {:.0}% of the smaller panel ({smaller}): \
-                 the merged data keep only these, a panel of their own, so compare f-statistics \
-                 only among populations taken from the merged data",
+                "file A and file B share {shared} SNPs by position, {:.0}% of the smaller panel \
+                 ({smaller}): the merged data keep only these, a panel of their own, so compare \
+                 f-statistics only among populations taken from the merged data",
                 *shared as f64 / *smaller as f64 * 100.0
             ),
             Warning::NoGeneticMap => write!(

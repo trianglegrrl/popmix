@@ -234,8 +234,8 @@ fn held_out(sample_pop: &[usize], n_pca: usize, holdout: bool) -> PyResult<Vec<b
     let split = seen.iter().filter(|&&n| n >= 2).count();
     if split < 2 {
         return Err(input_error(format!(
-            "holdout needs two PCA populations with at least 2 samples each, to measure shrinkage; \
-             {split} here"
+            "holdout needs at least two PCA populations with 2 or more samples each, to measure \
+             shrinkage; found {split}"
         )));
     }
     Ok(held)

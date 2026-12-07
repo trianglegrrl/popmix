@@ -251,7 +251,7 @@ def _model_rows(models: pd.DataFrame | Mapping[str, Sequence] | Sequence[Mapping
     elif isinstance(models, Mapping):
         n = {len(v) for v in models.values()}
         if len(n) != 1:
-            raise ValueError("'left', 'right' (and 'target') should be of equal length")
+            raise ValueError("'left', 'right' and any 'target' must have the same length")
         records = [dict(zip(models, row)) for row in zip(*models.values())]  # noqa: B905
     else:
         records = [dict(m) for m in models]

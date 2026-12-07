@@ -2,8 +2,9 @@
 
 Site-frequency spectrum of one or more populations: projected to chosen
 sample sizes as dadi does (the right spectrum with missing data), or the
-joint spectrum of admixtools2 `joint_sfs()`. For one population, also the
-number of segregating sites, pi, Watterson's theta and Tajima's D.
+joint spectrum of admixtools2 `joint_sfs()`. For one population, unfolded
+and without `--joint`, also the number of segregating sites, pi, Watterson's
+theta and Tajima's D.
 
 ## Synopsis
 

@@ -7,7 +7,7 @@ it counts the pages of a file read in place, so a step that reads a large
 packed file shows that file's size (see the note on `g_extract_f2`).
 These are the numbers in `hardening/fullscale_budget.json`, the regression
 budget: `fullscale.py --budget` fails a later run on the same machine type
-whose step takes more than 1.5 times the time or 1.25 times the memory.
+if a step takes more than 1.5 times the time or 1.25 times the memory.
 
 ## AADR v66.p1 1240K (TGENO; 23,089 samples, 1,233,013 SNPs)
 
@@ -77,8 +77,8 @@ coordinates).
 
 - A VCF is held whole in memory, packed (samples x SNPs / 4 bytes):
   converting the genome-wide 30x calls takes 59 GB.
-- READ's table of 183M pairs is handed to Python as a table: 68 minutes and
-  about 28 GB to compute, then 32 minutes and up to 144 GB to build and
-  write the table.
-- PCA time grows with the SNPs: on 61.6M SNPs about 4 hours; prune SNPs
-  in LD first.
+- READ hands its 183M pairs to Python as a table: 68 minutes and about
+  28 GB to compute, then 32 minutes and up to 144 GB to build and write the
+  table.
+- PCA time grows with the number of SNPs, to about 4 hours on 61.6M SNPs;
+  prune SNPs in LD first.

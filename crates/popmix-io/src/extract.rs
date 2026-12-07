@@ -151,8 +151,8 @@ pub(crate) fn refuse_no_snps(n: usize, opts: &ExtractOptions) -> Result<()> {
         // AADR's 3,898 groups at maxmiss 1 left none (TASKS.md Q6)
         return Err(PopmixError::data(format!(
             "no f2 block is left for these {n_pops} populations: no SNP passes the filters, or \
-             every block holds a pair of populations with no SNP called in both, whose f2 is \
-             undefined, and is dropped (as admixtools2 drops it); leave out the populations with \
+             every block holds a pair of populations with no SNP called in both, so its f2 is \
+             undefined and the block is dropped (as admixtools2 drops it); leave out the populations with \
              the least data (popmix samples lists each sample's calls)"
         )));
     }

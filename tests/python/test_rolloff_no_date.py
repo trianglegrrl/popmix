@@ -54,6 +54,6 @@ def test_left_out_fits_that_give_no_date_are_named():
     # the curves without chromosome 20 and without 22 are as flat as the
     # full one
     messages = caught(lambda: pm.rolloff(SMALL, "Simulation.1", ["Yoruba", "Simulation"], chithresh=0.0))
-    assert ("ROLLOFF: with chromosome 20, 22 left out the curve determines no date (its LD rises with "
+    assert ("ROLLOFF: with chromosome 20 or 22 left out the curve determines no date (its LD rises with "
             "distance, or its best fit is at the edge of the decay searched), so the jackknife built from those "
             "fits does not measure the date's error") in messages

@@ -80,7 +80,7 @@ pub fn read_f2_blocks(dir: &Path) -> Result<F2Blocks> {
         if arr.dim() != shape {
             return Err(PopmixError::format(
                 &path,
-                format!("shape {:?}, the metadata says {shape:?}", arr.dim()),
+                format!("shape {:?}, but metadata.json says {shape:?}", arr.dim()),
             ));
         }
         Ok(arr)
@@ -166,7 +166,10 @@ pub(crate) fn read_metadata(dir: &Path) -> Result<F2Metadata> {
     if metadata.version < 1 || metadata.version > 4 {
         return Err(PopmixError::format(
             &metadata_path,
-            format!("unsupported F2 storage version {}", metadata.version),
+            format!(
+                "unsupported F2 storage version {} (popmix reads versions 1 to 4)",
+                metadata.version
+            ),
         ));
     }
     Ok(metadata)

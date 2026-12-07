@@ -74,7 +74,7 @@ def info(prefix: str, populations: bool):
 @click.argument("prefix")
 @click.option("--filter", "-f", "pattern", help="Filter populations (supports wildcards like French*)")
 @click.option("--format", "output_format", type=click.Choice(["text", "json", "tsv"]), default="text",
-              help="Output format")
+              help="Output format (default: text)")
 def populations(prefix: str, pattern: str | None, output_format: str):
     """List all populations in a dataset with sample counts.
 
@@ -158,7 +158,8 @@ def convertf(par_file: str | None, input_prefix: str | None, output_prefix: str 
     Reads and writes eight formats:
 
     \b
-    - vcf: VCF (.vcf, .vcf.gz), given by its full path; written as PREFIX.vcf
+    - vcf: VCF (.vcf, .vcf.gz, .vcf.bgz), given by its full path; written as
+      PREFIX.vcf, or PREFIX if it ends in .vcf or .vcf.gz
     - ancestrymap: sparse text (.ancestrymapgeno, .snp, .ind)
     - eigenstrat: dense text (.geno, .snp, .ind)
     - packedancestrymap: binary EIGENSTRAT (.geno, .snp, .ind)
@@ -170,8 +171,14 @@ def convertf(par_file: str | None, input_prefix: str | None, output_prefix: str 
     chosen by population; SNPs by ID, chromosome and region.
     """
     if par_file is not None:
+        # the parameter file names its own subset (poplistname, badsnpname,
+        # chrom, lopos/hipos), so the options would be ignored beside it
         given = [k for k, v in [("--input", input_prefix), ("--output", output_prefix),
-                                ("--output-format", output_format)] if v is not None]
+                                ("--input-format", input_format), ("--output-format", output_format),
+                                ("--keep-inds", keep_inds), ("--exclude-inds", exclude_inds), ("--relabel", relabel),
+                                ("--relabel-pops", relabel_pops), ("--populations", populations or None),
+                                ("--keep-snps", keep_snps), ("--exclude-snps", exclude_snps),
+                                ("--chromosomes", chromosomes or None), ("--region", region)] if v is not None]
         if given:
             raise click.UsageError(f"{', '.join(given)}: give either --par or the options, not both")
         try:
@@ -239,9 +246,10 @@ def convertf(par_file: str | None, input_prefix: str | None, output_prefix: str 
                                 "vcf"]),
               help="Format for file B (auto-detected if not specified)")
 @click.option("--strandcheck/--no-strandcheck", default=True,
-              help="Reconcile strands: complemented alleles are the other strand, A/T and C/G SNPs are left out "
-                   "(default). --no-strandcheck when both files are on one strand (two releases of one panel): "
-                   "A/T and C/G SNPs are kept, complemented alleles are a mismatch (mergeit strandcheck: NO)")
+              help="Reconcile strands (default): complemented alleles are the other strand, and A/T and C/G SNPs "
+                   "are left out. Use --no-strandcheck when both files share a strand (two releases of one "
+                   "panel): A/T and C/G SNPs are kept, and complemented alleles are a mismatch (mergeit "
+                   "strandcheck: NO)")
 def merge(file_a: str, file_b: str, output: str, output_format: str,
           input_format_a: str | None, input_format_b: str | None, strandcheck: bool):
     """Merge two genotype datasets.
@@ -253,7 +261,7 @@ def merge(file_a: str, file_b: str, output: str, output_format: str,
     complemented, the unknown allele of a monomorphic SNP is filled in, and
     A/T, C/G and third-allele SNPs are left out and counted.
 
-    Supports VCF input (pass full path with .vcf or .vcf.gz extension).
+    Reads VCF given by its full path (.vcf, .vcf.gz or .vcf.bgz).
     VCF output is written as OUTPUT.vcf (OUTPUT itself if it ends in .vcf
     or .vcf.gz, compressed for .gz).
     """
@@ -384,9 +392,9 @@ def install_skill(dest: str, force: bool):
 def samples(input_prefix: str, populations: list, all_chromosomes: bool, output_format: str, output: str | None):
     """Each sample's coverage: SNPs called, heterozygosity and ploidy.
 
-    Tells which samples to project rather than use to build PCA axes, which
-    share too few SNPs for KING-robust kinship (use --method read), and on
-    how many calls each ploidy rule decides.
+    Shows which samples to project rather than use to build PCA axes, which
+    share too few SNPs for KING-robust kinship (use kinship --method read),
+    and how each --pseudohaploid rule (detect, admixtools2) classifies them.
     """
     try:
         if populations:

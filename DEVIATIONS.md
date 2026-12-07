@@ -1,9 +1,9 @@
 # Deviations from Reference Implementations
 
 popmix is checked against reference tools (admixtools2, DATES) on real data.
-Sometimes the reference has a bug or an artefact that changes results. popmix
-then corrects it by default, but it can still reproduce the reference exactly,
-so parity stays provable. This file lists every such correction and sets the
+When the reference has a bug or an artefact that changes results, popmix
+corrects it by default but can still reproduce the reference exactly, so
+parity stays provable. This file lists every such correction and sets the
 rules for adding one.
 
 ## Fixed in popmix
@@ -33,8 +33,8 @@ rules for adding one.
 
 1. **Parity first.** popmix must reproduce the reference exactly before
    anything is corrected. The golden tests run in compat mode at the
-   tolerances in CLAUDE.md. A correction is never a way to explain away a
-   mismatch that isn't understood: find the cause from the reference's
+   tolerances in CLAUDE.md. Never use a correction to explain away a
+   mismatch you don't understand: find the cause from the reference's
    documentation and black-box output (runs on inputs built to isolate it;
    never its source: CLAUDE.md, "Provenance"), reproduce it, and only then
    decide whether to correct it.
@@ -134,8 +134,8 @@ rules for adding one.
   `jackknife_result` checks pass only with it on (compat). `default_result`
   checks that the full-precision result stays within DATES's reported
   precision wherever no other correction applies and this one moves the
-  result less than that precision; on AADR French.DG it moves it more, and
-  the check is skipped with the measured shift.
+  result less than that precision; on AADR French.DG it moves the result
+  more, so the check is skipped and reports the measured shift.
 
 ### DATES-0004: every sample counted as diploid
 
@@ -155,8 +155,8 @@ rules for adding one.
   ploidy the two give the same frequencies.
 - **Flag:** `every_sample_diploid`.
 - **Affects:** Only source populations that mix pseudo-haploid and diploid
-  samples. The frequencies change, so the SNPs that pass the frequency
-  filters, the weights and every LD bin.
+  samples. The frequencies change, and with them the SNPs that pass the
+  frequency filters, the weights and every LD bin.
 - **Live numbers** (bench16, chromosomes 1-22, maxdis 0.5, qbin 10; full-data
   fit; jackknife estimate ± SE): DATES = compat 152.925; 153.339 ± 22.306
   (972,605 SNPs); popmix default 153.843; 154.470 ± 22.536 (972,942 SNPs).
@@ -175,8 +175,8 @@ rules for adding one.
 - **`mincount` is ignored.** DATES reads `mincount` but ignores it (its output is
   byte-identical with `mincount` 1, 4 or 40): a SNP is used once each source has one called
   sample. popmix defaults `min_source_count` to 1 to match. Requiring more
-  samples would be a defensible change. It would be a new deviation with its
-  own flag, needing an oracle (e.g. simulation truth) to show it helps.
+  samples would be defensible, but as a new deviation with its own flag and
+  an oracle (e.g. simulation truth) that shows it helps.
 - **Mesh drops lag 0.** Pairs within one mesh cell (under binsize/qbin
   apart) are never counted, because lag 0 also holds each SNP paired with
   itself. This affects only the first bin, which is below the fit range.
@@ -187,8 +187,8 @@ rules for adding one.
   (it completes a fit even with every bin empty), which pulls the decay
   toward no LD. popmix fits the same curve and warns how many fitted bins
   are empty: the curve is too sparse to date.
-- **Uninitialized `numbins`.** This crashes DATES's exact mode at random and
-  doesn't change results. It is fixed in the reference build
+- **Uninitialized `numbins`.** It crashes DATES's exact mode at random but
+  changes no result. It is fixed in the reference build
   (`tests/golden/dates/dates_numbins_fix.patch`), not reproduced.
 
 ### Differences in the optimizer, not deviations
@@ -199,8 +199,8 @@ searches a log-spaced grid of the decay and refines every local minimum
 squared error. Where the curve determines a date the two agree to DATES's
 precision (every golden). On a noisy curve DATES's simplex can stop at a
 worse local minimum. In `hardening/sweep_dates.py` on AADR v66.p1 (random
-target and sources, most of them not a real admixture), on the LD curve
-both compute identically:
+target and sources, most of them not a real admixture), fitting the LD
+curve both tools compute identically:
 
 | Configuration | popmix | DATES | Fit error, popmix | Fit error, DATES |
 |---|---|---|---|---|
@@ -211,7 +211,7 @@ both compute identically:
 | dates000 (without chromosome 2) | 19.17 | 925.99 | 1.0937e-6 | 1.1051e-6 |
 
 (generations; fit error: mean squared error over the fitted bins). A
-jackknife built from such a fit differs with it: dates000's is DATES's
+jackknife built from such a fit differs too: dates000's is DATES's
 -810.2 ± 601.1 against popmix's 18.9 ± 10.7. The sweep counts a fit
 difference as explained only when popmix's fit error is no larger than
 DATES's on that curve (for a chromosome left out, the curve without it).
@@ -235,14 +235,15 @@ errors are within 1e-3 of each other, and 6 are curves where DATES stops ("bad y
 popmix fits and warns that its fit is not a date or its curve is too
 sparse to date. popmix also warns when the decay fits the curve no better
 than a constant (ROLLOFF below); DATES dates such a curve. A jackknife built from left-out fits that give no date
-warns which chromosomes they are, as ROLLOFF's does.
+names their chromosomes, as ROLLOFF's does.
 
 ## admixtools2
 
 `Admixtools2Compat` in `crates/popmix-core/src/qpadm/compat.rs`;
-`compat="admixtools2-2.0.10"` in Python (`qpadm`), `--compat
+`compat="admixtools2-2.0.10"` in Python (`qpadm`, `qpgraph`, `find_graphs`,
+`F2Blocks.fst`; `joint_sfs` and `write_dot` take it too), `--compat
 admixtools2-2.0.10` on the CLI (`popmix qpadm`, whose text and JSON show
-the popdrop table).
+the popdrop table; `qpgraph`; `sfs --joint`).
 
 Apart from the entries below, popmix follows admixtools2 2.0.10 defaults:
 `maxmiss = 0`, `poly_only = "f2"`, blocks built after filtering, blocks
@@ -282,15 +283,15 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
 
   | Model | admixtools2 2.0.10 | popmix corrected |
   |-------|--------------------|------------------|
-  | Druze = Sardinian + Dinka + Han | 001 vs 010: −3.54/0, p 1; 010 vs 100: −792.85/0, p 1 | 000 → 001 (drop Han): 6.30/1, p 0.012 → 011 (Sardinian alone): 85.99/1, p 1.8e-20 |
-  | French = Han + Yoruba | 01 vs 10: −7418.82/0, p 1 | 00 → 01: 613.82/1, p 1.7e-135 |
-  | Papuan = Han + French | 01 vs 10: −70.35/0, p 1 | 00 → 01: 296.53/1, p 1.9e-66 |
-  | French = Sardinian + Yamnaya | 01 vs 10: −0.50/0, p 1 | 00 → 01: 0.18/1, p 0.67 |
-  | same, `maxmiss = 0.25` | 01 vs 10: 0.06/0, **p 0** | 00 → 10: 0.00/1, p 0.98 |
+  | Druze = Sardinian + Dinka + Han | 001 vs 010: −3.91/0, p 1; 010 vs 100: −728.41/0, p 1 | 000 → 001 (drop Han): 6.06/1, p 0.014 → 011 (Sardinian alone): 86.09/1, p 1.7e-20 |
+  | French = Han + Yoruba | 01 vs 10: −7468.13/0, p 1 | 00 → 01: 629.71/1, p 5.8e-139 |
+  | Papuan = Han + French | 01 vs 10: −64.29/0, p 1 | 00 → 01: 288.68/1, p 9.6e-65 |
+  | French = Sardinian + Yamnaya | 01 vs 10: −0.44/0, p 1 | 00 → 01: 0.00/1, p 0.95 |
+  | same, `maxmiss = 0.25` | 01 vs 10: −0.02/0, p 1 | 00 → 01: 0.01/1, p 0.94 |
 
-  In the last row, admixtools2 calls a χ² difference of 0.06 significant
-  (p = 0, because dofdiff is 0). The constrained models give the same paths
-  as their unconstrained twins.
+  With dofdiff 0, admixtools2's p is 0 or 1 whatever the χ² difference
+  (1 in every row here, where each difference is negative). The constrained
+  models give the same paths as their unconstrained twins.
 - **Tests:**
   - `fit.rs`: `test_corrected_popdrop_path_is_nested_and_greedy` (oracle,
     hand-built case: skips an infeasible best child and a better non-child),
@@ -327,9 +328,9 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
     argument above.
 
   popmix matches all four: weights and SEs to 1e-11 relative, the model χ²
-  to 2e-12, the popdrop χ² to 4e-11. Constrained
-  weights 0.9713 / 0.0287 / 0 against unconstrained 1.0087 / 0.0179 /
-  −0.0266.
+  to 2e-12, the popdrop χ² to 4e-11. The constrained
+  weights are 0.9705 / 0.0295 / 0, against unconstrained 1.0078 / 0.0184 /
+  −0.0262.
 - **Tests:** golden `qpadm_weights`, `qpadm_fit`, `qpadm_popdrop`,
   `qpadm_popdrop_corrected` on `dg_11pop`; `fit.rs`
   `test_constrained_popdrop_with_three_sources`.
@@ -340,10 +341,10 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   frequency times sample size, is not exactly an integer in floating point
   (23/42 * 42 = 23.000000000000004). Its spectrum's total is short by
   exactly those SNPs, which a count of the input shows.
-- **Effect:** 752 of 21,175 SNPs (3.6%) of `family_3pop` and 67,979 of
-  1,233,013 (5.5%) of `dg_3pop` are dropped, depending only on the sample
-  sizes and counts; the spectrum is not just smaller but distorted, since
-  which counts round badly depends on the count.
+- **Effect:** admixtools2 drops 752 of 21,175 SNPs (3.6%) of `family_3pop`
+  and 67,078 of 1,233,013 (5.4%) of `dg_3pop`; which ones depends only on
+  the sample sizes and counts. The spectrum is distorted, not just smaller,
+  because whether a count rounds badly depends on the count.
 - **popmix:** counts within 1e-6 of an integer are rounded. Half counts (a
   heterozygous call in a pseudo-haploid sample) are still left out, and
   reported.
@@ -370,9 +371,9 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
 
 - **admixtools2:** with `auto_only = TRUE` (the default), `f2_from_geno()`
   stops with "Could not parse chromosome numbers!" when any chromosome name
-  is not a number, so a .bim with PLINK's usual codes X and Y (as PLINK 2
-  and popmix's `convertf` write them) cannot be read; with numeric codes
-  (23, 24) it works.
+  is not a number, so it cannot read a .bim with PLINK's usual codes X and
+  Y (as PLINK 2 and popmix's `convertf` write them); it reads numeric codes
+  (23, 24).
 - **popmix:** reads X, Y, XY and MT as non-autosomes.
 - **Reference:** generated from a copy of the PLINK files with numeric
   codes (`plink2 --output-chr 26`).
@@ -391,9 +392,9 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   affected.
 - **popmix:** a sample is pseudo-haploid only if it has no heterozygous call
   at any SNP (`pseudohaploid="detect"`, for `extract_f2`, `qpdstat`,
-  `qp3pop`, `sample_ploidy`, `read_genotypes` and the CLI commands that read
-  genotypes; `sfs` already did this). `pseudohaploid="admixtools2"` keeps the
-  first-1,000 rule.
+  `qp3pop`, `sample_ploidy` and the CLI commands that read genotypes; and
+  the rule `read_genotypes` applies; `sfs` already did this).
+  `pseudohaploid="admixtools2"` keeps the first-1,000 rule.
 - **Impact:** f2 of a population holding such a sample. On AADR v66.p1, with
   NA18606.DG among CHB.DG's samples, f2(CHB.DG, Han.DG) is 0.000420873 by
   default and 0.000419073 with the admixtools2 rule (0.43%, 0.07 SE); with
@@ -422,10 +423,10 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   bootstrap replicate has the same score difference (SE 0).
 - **popmix:** such an f4 is exactly 0 in every block, so its SE is 0; and
   wherever the SE is 0 (or not finite), z and p are NaN, meaning "no
-  information", not "no effect" (z = 0, as popmix's Rust f3 and f4 gave)
-  nor "certain" (z = Inf, as its genotype-path statistics gave for a
+  information", rather than "no effect" (z = 0, as popmix's Rust f3 and f4
+  gave) or "certain" (z = Inf, as its genotype-path statistics gave for a
   constant D). This covers f3 and f4 on f2 blocks, `qpdstat` and `qp3pop`
-  on genotypes, `f4ratio` and `compare_fits`. The same holds for qpAdm's
+  on genotypes, `qpf4ratio` and `compare_fits`. The same holds for qpAdm's
   weight of a single source, 1 by construction: its SE is 0, where
   admixtools2's is rounding noise (3e-14 in 218 of the Q3 sweep's 600
   models).
@@ -447,7 +448,7 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   tools stop at weight 0.4502-0.4503, score 0.677125-0.677129, where a
   fine grid of fixed-weight fits puts the minimum at 0.45087, 0.677059.
 - **popmix:** the best start's weights are then polished: each weight in
-  turn by a golden-section search over a window of 0.01 around it, kept
+  turn by a golden-section search within 0.01 of it, kept
   only if the score falls, until a round gains less than 1e-12 relative
   (`qpgraph/polish.rs`). The starts in `opt`, and the weights' low/high
   range over them, stay as L-BFGS-B left them.
@@ -505,7 +506,7 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   0.45 + 5.6e-17 and be dropped at `maxmaf = 0.45`. popmix sums the same
   products exactly and rounds once (`snp_filter.rs`, `OnceRounded`), so it
   agrees whatever the populations' order; summing in doubles one
-  population at a time had kept 1 to 4 such SNPs more in 2 of 200 sweep
+  population at a time had kept 1 to 4 more such SNPs in 2 of 200 sweep
   cases. Test: `snp_filter::tests::a_maf_on_the_bound_is_rounded_once_as_admixtools2_rounds_it`.
 - **`keepsnps` overrides every other SNP filter.** As its documentation says
   ("Overrides other SNP filtering options"), admixtools2's `extract_f2`
@@ -523,7 +524,7 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
   f2, f3(Chimp.REF; Mbuti.DG, Han.DG) is 0.158 with z 344, while `qp3pop`
   on genotypes gives NaN with n = 0 for such a target. popmix matches both
   values and, on f2 blocks it extracted, warns (`Warning::OneAllele`,
-  TASKS.md G7); admixtools2-format f2 directories do not store what tells
+  TASKS.md G7); admixtools2-format f2 directories do not store what would show it
   (`tests/python/test_one_allele_warning.py`).
 - **qpAdm weight SEs scale by sqrt(blocks - 1).** admixtools2's C++ path
   (`cpp_get_weights_covariance`, the default) and its R path
@@ -592,9 +593,9 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
 - **f2 blocks with no data for some pair are dropped for every pair.** With
   `maxmiss > 0` a block can hold no SNP where two populations both have
   data; `f2_from_geno(remove_na = TRUE)` drops it for all pairs, and popmix
-  does the same (`ancient_maxmiss` drops 2 of 713 blocks). Because of this no
-  missing block reaches qpWave/qpAdm, so `est_to_loo_nafix`'s zero-filling
-  never applies in this pipeline.
+  does the same (`ancient_maxmiss` drops 2 of 713 blocks). So no missing
+  block reaches qpWave/qpAdm, and `est_to_loo_nafix`'s zero-filling never
+  applies in this pipeline.
 
 ### Interface differences
 
@@ -615,12 +616,12 @@ qpWave/qpAdm fits by the C++ code path (`cpp = TRUE`, the default).
 - **Fewer than 2 polymorphic SNPs.** admixtools2's f-statistic
   functions stop ("There are no informative SNPs!") when the populations
   share fewer than 2 polymorphic SNPs (measured on synthetic data: 0 or 1
-  refused, 2 computed). popmix computes the statistics from the SNPs there
-  are, whose f2 blocks are then 0 or NaN (2 of 200 cases in `hardening/sweep_fstats.py`
+  refused, 2 computed). popmix computes the statistics from whatever SNPs
+  there are, whose f2 blocks are then 0 or NaN (2 of 200 cases in `hardening/sweep_fstats.py`
   on the Q4 pool of low-coverage ancient samples).
 - **No SNP passes the filters.** Both refuse. With `maxmiss` 0 a SNP needs
-  a genotype in every population, which a handful of samples with 5,000
-  SNPs each can leave no SNP to meet; popmix's error says so and suggests
+  a genotype in every population, and a handful of samples with 5,000
+  SNPs each can leave no SNP that meets it; popmix's error says so and suggests
   raising `maxmiss` or leaving out the sparsest populations.
 
 These change no number that both tools compute.
@@ -661,7 +662,7 @@ These change no number that both tools compute.
   admixtools2 would take 100 times too long; it writes Morgans.
 - **qpAdm and qpWave from a genotype prefix use f2 blocks.** Given a
   genotype prefix, admixtools2's `qpadm()` and `qpwave()` compute each f4
-  from the genotypes on the SNPs its four populations share; `popmix
+  from the genotypes on the model's SNPs (above); by default `popmix
   qpadm --input` (and `qpwave`) extract f2 blocks for the model's
   populations first, on the SNPs they all share, which is admixtools2's
   `qpadm(f2_from_geno(prefix, pops))`. popmix agrees with that exactly; the
@@ -735,7 +736,7 @@ eigensoft-7.2.1` on the CLI (`pca`).
   component's shrinkage is measured from the halves, with a warning below
   0.9. smartpca's `shrinkmode` is not documented, so popmix does not
   reproduce it.
-  A model-based correction was tried and removed before release: dividing
+  popmix tried a model-based correction and removed it before release: dividing
   each significant component by ρ = 1 − Σᵢ nᵢuᵢ²/λ, nᵢ a PCA sample's
   noise estimated as its diagonal less its share of the Tracy-Widom-
   significant components. It came within 5% on PC1 of the small data, but on
@@ -798,8 +799,8 @@ on the CLI (`kinship --method read`). Checked against READv2 2.01
   (`docs/cleanroom/read.md`, runs e4 to e6); the 20 Mb windows that tell
   parent-offspring from siblings do the same (e8).
 - **Effect:** about one SNP in 2000 counts twice in the window SEs and the
-  first-degree window shares; the genome-wide P0 and the kinship are not
-  affected.
+  first-degree window shares; the genome-wide P0 and the kinship are
+  unaffected.
 - **popmix:** disjoint windows.
 
 ### READV2-0002: the jackknife leaves out each window but the last
@@ -908,8 +909,8 @@ with 5,000 SNPs barely moves it). Found there:
   fitted the sample's Q from its start, which is no estimate. It now
   refuses too and names the samples.
 - **One sample projected.** A single sample projected on a P alone gets
-  the Q it gets among others (popmix projects each sample on its own),
-  where popmix's fit checks had asked for two samples.
+  the Q it gets among others (popmix projects each sample on its own);
+  popmix's fit checks had asked for two samples.
 
 ## ROLLOFF (ADMIXTOOLS 7.0.2)
 
@@ -975,8 +976,8 @@ bin of every curve and every fit rexpfit.r completes agree.
   the sweep this happened for 4 curves with a chromosome left out: for 3
   popmix warns that the fit is no date (LD rising with distance, or the
   minimum at the end of the decays searched) and names the chromosomes
-  whose left-out fits are such, since a jackknife built from them does not
-  measure the date's error; the fourth it dates.
+  whose left-out fits give no date, since a jackknife built from them does
+  not measure the date's error; it dates the fourth.
 - **A fit no better than a constant.** rexpfit.r's nls fits a decay or
   fails; it does not ask whether the decay explains the curve. On
   `hardening/ancient_pool.py`'s pool (Q4: `--sparse`, one reference a

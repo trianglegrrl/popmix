@@ -188,7 +188,7 @@ pub fn read_f2_blocks_of(dir: &Path, populations: &[&str]) -> Result<F2Blocks> {
         } else {
             Err(PopmixError::format(
                 dir,
-                format!("{what}: {} rows, the metadata says {rows}", a.nrows()),
+                format!("{what}: {} rows, but metadata.json says {rows}", a.nrows()),
             ))
         }
     };

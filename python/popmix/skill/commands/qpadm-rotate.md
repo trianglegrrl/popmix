@@ -1,8 +1,9 @@
 # popmix qpadm-rotate
 
 Fit every qpAdm model of a rotation (admixtools2 `qpadm_rotate`): each
-subset of the `--leftright` populations in turn is the sources, and the
-rest of them, after `--rightfix`, the right populations. The target is the
+subset of the `--leftright` populations that leaves more populations on the
+right than sources serves in turn as the sources, and the rest, after
+`--rightfix`, as the right populations. The target is the
 same in every model. One TSV row per model.
 
 ## Synopsis
@@ -16,11 +17,11 @@ popmix qpadm-rotate --target T --leftright P1,P2,... [--rightfix R1,R2,...] (--i
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
 | `--target` | text | required | The population modelled in every model. |
-| `--leftright` | text (comma-separated) | required | Populations distributed between sources and right. Every non-empty subset small enough that the right set stays larger is a model's sources. |
-| `--rightfix` | text (comma-separated) | none | Populations on the right in every model, first. |
+| `--leftright` | text (comma-separated) | required | Populations distributed between sources and right. Each non-empty subset small enough to leave the right set larger becomes a model's sources. |
+| `--rightfix` | text (comma-separated) | none | Populations on the right in every model, listed first. |
 | `--constrained`/`--unconstrained` | flag | `--unconstrained` | Constrain weights to [0, 1]. |
 | `--alpha` | number (0 to 1) | 0.05 | Significance level for each model's `status`. |
-| `--fudge` | number | 1e-4 | Regularisation of the f4 covariance: this fraction of its trace is added to its diagonal (admixtools2 `fudge`). |
+| `--fudge` | number | 1e-4 | Regularization of the f4 covariance: this fraction of its trace is added to its diagonal (admixtools2 `fudge`). |
 | `--input`, `-i` | text (path) | none | Genotype prefix. f2 blocks are extracted for exactly this command's populations, on the SNPs with data in all of them (with `--maxmiss 0`). Give this or `--f2-dir`. |
 | `--f2-dir` | path (directory) | none | Read f2 blocks saved by [extract-f2](extract-f2.md) instead of genotypes; every population must be in them. The SNP set is the one extract-f2 chose. |
 | `--block-size` | number | 0.05 | With `--input`: jackknife block length in Morgans. |
@@ -31,7 +32,7 @@ popmix qpadm-rotate --target T --leftright P1,P2,... [--rightfix R1,R2,...] (--i
 | `--transitions-only` | flag | off | With `--input`: use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | With `--input`: drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | With `--input`: drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | With `--input`: never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | With `--input`: use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | With `--input`: never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |

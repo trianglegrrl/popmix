@@ -70,7 +70,7 @@ pub enum PopmixError {
     #[error("No SNPs remaining after filtering")]
     NoSnpsRemaining,
 
-    #[error("{what} {index} out of range for {len}")]
+    #[error("{what} {index} out of range: must be below {len}")]
     IndexOutOfRange {
         what: String,
         index: usize,
@@ -333,7 +333,7 @@ mod tests {
         );
         assert_eq!(
             PopmixError::out_of_range("sample", 7, 5).to_string(),
-            "sample 7 out of range for 5"
+            "sample 7 out of range: must be below 5"
         );
         assert_eq!(
             PopmixError::parameter("beam_width", "must be at least 1").to_string(),

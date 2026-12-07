@@ -93,7 +93,11 @@ pub fn read_npy_columns(path: &Path, cols: &[usize]) -> Result<Array2<f64>> {
     if map.len() < at + 8 * rows * ncols {
         return Err(PopmixError::format(
             path,
-            format!("truncated: {} bytes", map.len()),
+            format!(
+                "truncated: {} bytes, where its header needs {}",
+                map.len(),
+                at + 8 * rows * ncols
+            ),
         ));
     }
     if let Some(&c) = cols.iter().find(|&&c| c >= ncols) {

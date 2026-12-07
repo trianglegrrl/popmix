@@ -53,7 +53,7 @@ popmix qp3pop -i aadr_v66p1 --pop1 Uygur.DG,Hazara.DG \
 For admixture tests, z < -3 means pop1 is admixed between populations
 related to pop2 and pop3. From genotypes the estimate is normalized by the
 target's heterozygosity (admixtools2's default), so it is larger in
-magnitude than the f3 of [f3](f3.md) (-0.0275 against -0.0088 for
+magnitude than the f3 of [f3](f3.md) (-0.0213 against -0.0065 for
 Simulation.1 here) with a similar z. In outgroup mode, larger values mean
 more drift shared by pop2 and pop3 since they split from pop1.
 

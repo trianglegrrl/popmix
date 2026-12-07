@@ -61,7 +61,16 @@ pub fn read_npy_f64(path: &Path) -> Result<Array2<f64>> {
     let (at, rows, cols) = data_layout(path, &bytes)?;
     let data = bytes
         .get(at..at + 8 * rows * cols)
-        .ok_or_else(|| PopmixError::format(path, format!("truncated: {} bytes", bytes.len())))?
+        .ok_or_else(|| {
+            PopmixError::format(
+                path,
+                format!(
+                    "truncated: {} bytes, where its header needs {}",
+                    bytes.len(),
+                    at + 8 * rows * cols
+                ),
+            )
+        })?
         .as_chunks::<8>()
         .0
         .iter()
@@ -106,7 +115,9 @@ pub(crate) fn data_layout(path: &Path, bytes: &[u8]) -> Result<(usize, usize, us
     }
 
     if header.contains("'fortran_order': True") {
-        return Err(bad("Fortran-order arrays are not read".to_string()));
+        return Err(bad(
+            "a Fortran-order array; popmix reads C order only".to_string()
+        ));
     }
     Ok((header_at + header_len, rows, cols))
 }

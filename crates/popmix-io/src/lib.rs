@@ -56,7 +56,7 @@ pub(crate) fn parse_genetic_position(field: &str, path: &Path, line: usize) -> R
         _ => Err(PopmixError::parse(
             path,
             line,
-            format!("genetic position {field:?} is not a number"),
+            format!("genetic position {field:?} is not a finite number"),
         )),
     }
 }
@@ -157,7 +157,10 @@ impl GenoFormat {
         }
 
         Err(PopmixError::FileNotFound {
-            path: format!("{prefix_str} (no recognized genotype files found)").into(),
+            path: format!(
+                "{prefix_str} (no .vcf, .vcf.gz, .vcf.bgz, .bed, .ped, .ancestrymapgeno or .geno)"
+            )
+            .into(),
         })
     }
 
@@ -237,7 +240,7 @@ pub(crate) fn read_text(path: &std::path::Path) -> Result<String> {
             path,
             line,
             "not UTF-8 text (a label in Latin-1 or another encoding?); convert the file \
-             first, with iconv -f latin1 -t utf-8 FILE > NEW for one",
+             first, for example with iconv -f latin1 -t utf-8 FILE > NEW",
         )
     })?;
     Ok(match content.strip_prefix('\u{feff}') {
@@ -312,7 +315,11 @@ pub(crate) fn six_fields<'a>(path: &Path, line_num: usize, line: &'a str) -> Res
     let mut out = [""; 6];
     for (k, slot) in out.iter_mut().enumerate() {
         *slot = fields.next().ok_or_else(|| {
-            PopmixError::parse(path, line_num + 1, format!("Expected 6 fields, got {k}"))
+            PopmixError::parse(
+                path,
+                line_num + 1,
+                format!("Expected at least 6 fields, got {k}"),
+            )
         })?;
     }
     Ok(out)
@@ -402,7 +409,7 @@ mod parse_lines_tests {
             .unwrap_err()
             .to_string();
         assert!(
-            err.contains("Expected 6 fields, got 3") && err.contains('5'),
+            err.contains("Expected at least 6 fields, got 3") && err.contains('5'),
             "{err}"
         );
     }

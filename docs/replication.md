@@ -18,8 +18,8 @@ with admixtools2 on the same files (TASKS.md Q7):
 
 - **popmix and admixtools2 agree on every model:** weights and p-values
   within 3.4e-12, and the same graph fit (score 35.9641, the same six
-  admixture weights). Every difference from the papers below is the data,
-  not the software.
+  admixture weights). Every difference from the papers below comes from
+  the data, not the software.
 - **33 of 34 published proportions are within 2 combined standard errors.**
   Haak's headline, Corded Ware ~75% Yamnaya, comes out at 0.744 ± 0.051
   (published 0.764 ± 0.066) on the present-day outgroups and 0.736 ± 0.023
@@ -39,9 +39,9 @@ with admixtools2 on the same files (TASKS.md Q7):
 
 ## What differs from the papers' data
 
-- **The genotypes.** AADR v66.p1's Human Origins release, with the papers'
-  individuals' data as since reprocessed: 566k SNPs in Haak's Corded Ware
-  model where the paper had 354k.
+- **The genotypes.** AADR v66.p1's Human Origins release holds the papers'
+  individuals as since reprocessed: 566k SNPs in Haak's Corded Ware model
+  where the paper had 354k.
 - **Kharia and Onge are not in the public AADR,** so Haak's 15 present-day
   outgroups are 13 here and Lazaridis's O9 is 8. Bougainville is AADR's
   Nasioi; Eskimo is its Eskimo_Naukan and Eskimo_ChaplinSireniki.
@@ -56,9 +56,9 @@ with admixtools2 on the same files (TASKS.md Q7):
 
 ## qpAdm models
 
-Each f4 from the genotypes on the SNPs every population of the model has
-data for (`popmix qpadm --f4-snps model`, admixtools2 `qpadm(prefix)`, as
-classic qpAdm). *z* is (popmix − published) over the two SEs combined; the
+Each f4 comes from the genotypes, on the SNPs where every population of
+the model has data (`popmix qpadm --f4-snps model`, admixtools2
+`qpadm(prefix)`, as in classic qpAdm). *z* is (popmix − published) over the two SEs combined; the
 proportion shown is the first source's.
 
 | Paper | Target | First source (+ others) | Right | Published | popmix | z | Published p | popmix p | SNPs |
@@ -108,8 +108,8 @@ Iran_N, on AADR's 1240K release (Mota is not in the Human Origins one);
 110k SNPs with data in all nine (five are single low-coverage
 individuals). The topology and its admixture weights were read from the
 figure, an image, by eye. popmix's fit (score 35.96 on 8 degrees of
-freedom) has no f3 residual past |z| 2.14, as the paper reports no outlier
-past 3, and is admixtools2's to the digit.
+freedom) is admixtools2's to the digit. It has no f3 residual past |z| 2.14;
+the paper reports no outlier past 3.
 
 | Admixture edge | Published (read from the figure) | popmix | admixtools2 |
 |---|---:|---:|---:|
@@ -120,7 +120,7 @@ past 3, and is admixtools2's to the digit.
 | basal_Eurasian → pIran_N | 0.62 | 0.706 | 0.706 |
 | Y → pIran_N | 0.38 | 0.294 | 0.294 |
 
-Natufian's and Iran_N's admixtures are near the figure's. EHG's (pY) is the
-reverse of it: whether the figure's two labels at that node were read the
-wrong way round, or the data moved it (WHG is one of three individuals
-here), is not settled.
+Natufian's and Iran_N's admixtures are near the figure's; EHG's (pY) is
+its reverse. Either the figure's two labels at that node were read the wrong
+way round, or the data moved it (WHG is one of three individuals here);
+which of the two remains open.

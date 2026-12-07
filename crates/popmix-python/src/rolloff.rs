@@ -67,8 +67,6 @@ pub fn rolloff_py(
     let populations = vec![admixed.clone(), refs[0].clone(), refs[1].clone()];
     let (mut source, snps, pops, samples) = open_source_filtered(prefix, &populations, &keep)?;
     popmix_core::genotypes::require_genetic_map("ROLLOFF", prefix, &snps)?;
-    // jackknife weights: the SNPs of each chromosome in the .snp file
-    let all_snps = popmix_io::eigenstrat::read_snp_file(format!("{prefix}.snp"))?;
     let options = {
         let mut o = RolloffOptions::default();
         o.binsize = binsize;
@@ -100,9 +98,11 @@ pub fn rolloff_py(
         .iter()
         .map(|b| popmix_core::fit_rolloff(&d_cm(b), &b.corr, lval, hval))
         .collect();
+    // jackknife weights: each chromosome's SNPs. `keep` drops whole
+    // chromosomes only, so `snps` holds all of each one used, in any format
+    // (they were read from PREFIX.snp, which a PLINK set has not)
     let weight = |label: &str| {
-        all_snps
-            .iter()
+        snps.iter()
             .filter(|s| s.chromosome.to_string() == label)
             .count() as f64
     };

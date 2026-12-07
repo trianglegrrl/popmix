@@ -42,8 +42,8 @@ def lone(tmp_path_factory) -> str:
 def test_king_warns_about_samples_without_heterozygotes(lone):
     messages = caught(lambda: pm.king(lone, ["Simulation", "Simulation.1"]))
     assert messages == ["KING-robust needs heterozygous calls: 1 sample(s) have none (pseudo-haploid?), so their "
-                        "kinship is minus infinity, as in PLINK 2 (NA00000); use READ (--method read) for "
-                        "pseudo-haploid data"]
+                        "kinship is minus infinity, as in PLINK 2 (NA00000); use READ (read_kinship, --method read) "
+                        "for pseudo-haploid data"]
     table = pm.king(lone, ["Simulation", "Simulation.1"])
     assert all(math.isinf(k) for k in table[table.id2 == "NA00000"].kinship)
 
@@ -55,9 +55,9 @@ def test_king_on_diploid_samples_does_not_warn():
 def test_read_with_few_pairs_warns():
     # 4 samples: 6 pairs
     messages = caught(lambda: pm.read_kinship(str(SMALL), ["Simulation.1"]))
-    assert messages == ["READ: normalized by 6 pairs (fewer than 10); its thresholds take the norm to be unrelated "
-                        "pairs, so with this few, or with many relatives, the degrees are unreliable (give a norm "
-                        "value from a larger set)"]
+    assert messages == ["READ: normalized by 6 pairs (fewer than 10); its thresholds take the norm to be the P0 of "
+                        "unrelated pairs, so with this few pairs, or with many relatives, the degrees are unreliable "
+                        "(give the P0 of unrelated pairs from a larger set as norm_value, --norm-value)"]
 
 
 def test_read_with_a_given_norm_value_does_not_warn():

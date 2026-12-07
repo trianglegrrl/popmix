@@ -199,8 +199,14 @@ impl EdgeListGraph {
         let roots: Vec<usize> = (0..n).filter(|&v| indeg[v] == 0).collect();
         if roots.len() != 1 {
             let names: Vec<&str> = roots.iter().map(|&v| vertices[v].as_str()).collect();
+            // every vertex with an edge in: the edges go round in a cycle
+            let found = if names.is_empty() {
+                "none (every vertex has an edge into it, so the edges form a cycle)".to_string()
+            } else {
+                format!("{}: {}", names.len(), names.join(", "))
+            };
             return Err(invalid(format!(
-                "graph needs exactly one root, found {names:?}"
+                "graph needs exactly one root, found {found}"
             )));
         }
         if let Some(v) = (0..n).find(|&v| indeg[v] > 2) {

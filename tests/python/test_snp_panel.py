@@ -75,7 +75,7 @@ def test_merging_partly_overlapping_panels_warns(eig, tmp_path):
     smaller = min(n * 7 // 10, n - n * 3 // 10)
     r = merge(a, b, str(tmp_path / "m"))
     assert r.returncode == 0, r.stderr
-    assert (f"Warning: file A and file B share {shared} SNPs, {shared / smaller:.0%} of the smaller panel "
+    assert (f"Warning: file A and file B share {shared} SNPs by position, {shared / smaller:.0%} of the smaller panel "
             f"({smaller}): the merged data keep only these, a panel of their own, so compare f-statistics "
             "only among populations taken from the merged data") in " ".join(r.stderr.split())
 

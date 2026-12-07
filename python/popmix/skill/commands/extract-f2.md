@@ -4,7 +4,7 @@ Compute f2 statistics in jackknife blocks for every pair of the chosen
 populations and save them to a directory. Every f-statistic command
 (`f2`, `f3`, `f4`, `qpadm`, `qpwave`, `qpgraph`, `find-graphs`, `qpdstat`,
 `qp3pop`, `outgroup-f3`, `dstat-matrix`) reads that directory with
-`--f2-dir`, so the genotypes are read once per project.
+`--f2-dir`, so popmix reads the genotypes once per project.
 
 ## Synopsis
 
@@ -19,7 +19,7 @@ popmix extract-f2 --input PREFIX --output DIR [--populations A,B,...]
 
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
-| `--input`, `-i` | text (path) | required | Genotype prefix (any readable format; PACKEDANCESTRYMAP is streamed, others are read into memory first). |
+| `--input`, `-i` | text (path) | required | Genotype prefix (any readable format; PACKEDANCESTRYMAP, PLINK, text EIGENSTRAT and VCF are read in place and TGENO a chromosome at a time, PED and ANCESTRYMAP into memory first). |
 | `--output`, `-o` | text (path) | required | Directory to write; created if needed, files in it replaced. |
 | `--populations` | text (comma-separated) | none (all populations except `Ignore`) | Populations to include. Name them: the blocks hold every pair, so size and time grow with the square of their number, and without the list every population but `Ignore` is used. |
 | `--block-size` | number | 0.05 | Jackknife block length in Morgans (5 cM), as admixtools2 `blgsize`. Blocks never span chromosomes. |
@@ -30,13 +30,13 @@ popmix extract-f2 --input PREFIX --output DIR [--populations A,B,...]
 | `--transitions-only` | flag | off | Use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | Drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | Drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | Use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | Use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | Never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | Use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | Never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--relabel` | text (path) | none | Give samples new populations: `ID POPULATION` per line, as admixtools2 `inds`/`pops`. Population names given to the command are those after relabelling. |
 | `--relabel-pops` | text (path) | none | Rename populations: `OLD NEW` per line, applied after `--relabel` (merge two populations by giving them one name). |
-| `--snp-range` | text (`start:end`) | none (all SNPs) | Only SNPs with index start to end-1 (0-based, half-open), read into memory and computed outside the admixtools2 pipeline. Refuses `--maxmiss` and `--pseudohaploid`, and a range holding non-autosomal SNPs unless `--all-chromosomes`. For tests and quick looks, not for analyses. |
+| `--snp-range` | text (`start:end`) | none (all SNPs) | Only SNPs with index start to end-1 (0-based, half-open), read into memory and computed outside the admixtools2 pipeline. Refuses `--maxmiss`, `--pseudohaploid`, the SNP filters and sample selection, and a range holding non-autosomal SNPs unless `--all-chromosomes`. For tests and quick looks, not for analyses. |
 
 ## Inputs and outputs
 
@@ -83,21 +83,23 @@ blocks (under about 20) make standard errors unreliable.
 ## Caveats
 
 - Memory: from a dataset read in place (packed `.geno`, PLINK `.bed`,
-  EIGENSTRAT text, VCF) the blocks are written a chromosome at a time, so
-  extraction holds one chromosome's blocks (497 populations with
+  EIGENSTRAT text, VCF), popmix writes the blocks a chromosome at a time,
+  so extraction holds one chromosome's blocks (497 populations with
   `--maxmiss 1`: 2.8 GB, against 8.8 GB holding every block). Commands
   given `--f2-dir` read only their populations' pairs (`pm.read_f2(dir,
-  populations=[...])`): four populations of a 3.3 GB directory in 0.1 s
-  and under 100 MB. TGENO, PED and ANCESTRYMAP inputs are read whole.
+  populations=[...])`): reading four populations of a 3.3 GB directory
+  takes 0.1 s and under 100 MB. TGENO input is read a chromosome at a time
+  (the selected samples' records); PED and ANCESTRYMAP inputs are read
+  whole.
 - Without a genetic map (every SNP at one map position, as from a VCF),
   blocks are 2 Mb of base-pair position, as admixtools2: shorter than 5 cM,
-  so SEs come out slightly small, and popmix warns. Fewer than 20 blocks
-  also warn.
-- The SNP set is fixed here: with `--maxmiss 0` it is the SNPs with data in
-  all the populations named, and only SNPs polymorphic among them
-  (admixtools2 `poly_only = "f2"`). Statistics read from the directory
-  later use that set, so results differ slightly from `--input` runs of
-  single statistics, which use only the statistic's own populations.
+  so SEs come out slightly small, and popmix warns, as it does below 20
+  blocks.
+- extract-f2 fixes the SNP set: only SNPs polymorphic among the populations
+  named (admixtools2 `poly_only = "f2"`) and, with `--maxmiss 0`, with data
+  in all of them. Statistics read later from the directory use that set,
+  so results differ slightly from `--input` runs of single statistics,
+  which use only the statistic's own populations.
 - A block with no data for some pair (possible with `--maxmiss > 0`) is
   dropped for every pair, as admixtools2 `f2_from_geno(remove_na = TRUE)`.
 - `--pseudohaploid admixtools2` reproduces admixtools2 exactly

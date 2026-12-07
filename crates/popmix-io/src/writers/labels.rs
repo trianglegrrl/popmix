@@ -38,7 +38,8 @@ pub(super) fn check(samples: &[Sample], snps: &[Snp]) -> Result<()> {
             return Err(refuse(
                 "population",
                 &population,
-                "Relabel it with a name without spaces (relabel, --relabel).",
+                "Rename it (relabel_pops, --relabel-pops) or relabel its samples (relabel, \
+                 --relabel).",
             ));
         }
     }
@@ -47,7 +48,7 @@ pub(super) fn check(samples: &[Sample], snps: &[Snp]) -> Result<()> {
             return Err(refuse(
                 "SNP ID",
                 &snp.id,
-                "Rename it first (bcftools annotate --set-id for a VCF).",
+                "Rename it first (bcftools annotate --set-id '%CHROM:%POS' for a VCF).",
             ));
         }
         let chromosome = snp.chromosome.to_string();
@@ -55,7 +56,7 @@ pub(super) fn check(samples: &[Sample], snps: &[Snp]) -> Result<()> {
             return Err(refuse(
                 "chromosome",
                 &chromosome,
-                "Rename it first (bcftools annotate --rename-chrs for a VCF).",
+                "Rename it first (bcftools annotate --rename-chrs FILE for a VCF).",
             ));
         }
     }

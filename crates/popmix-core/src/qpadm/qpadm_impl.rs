@@ -124,7 +124,10 @@ pub fn qpadm_on(
     if sources.is_empty() || f4_matrix.n_rows() != sources.len() || f4_matrix.n_cols() < 1 {
         return Err(crate::PopmixError::DimensionMismatch {
             context: "qpAdm f4 matrix".to_string(),
-            expected: format!("{} rows, one per source, and a column", sources.len()),
+            expected: format!(
+                "{} rows (one per source) and at least 1 column",
+                sources.len()
+            ),
             actual: format!("{} x {}", f4_matrix.n_rows(), f4_matrix.n_cols()),
         });
     }

@@ -90,7 +90,7 @@ def test_qpadm_multi_takes_any_table_of_models(f2):
 
 
 def test_qpadm_multi_rejects_malformed_models():
-    with pytest.raises(ValueError, match="equal length"):
+    with pytest.raises(ValueError, match="must have the same length"):
         pm.qpadm_multi(None, {"left": [["A"], ["B"]], "right": [["C", "D"]]})
     with pytest.raises(ValueError, match="'left' and 'right'"):
         pm.qpadm_multi(None, [{"left": ["A"]}])

@@ -46,7 +46,8 @@ fn record_length(geno_path: &Path, n_samples: usize, n_snps: usize) -> Result<us
         return Err(PopmixError::InvalidFileFormat {
             path: geno_path.into(),
             details: format!(
-                "{len} bytes is not {records} records (header and {n_snps} SNPs) of at least {} bytes",
+                "{len} bytes do not divide into {records} records (the header and {n_snps} SNPs) \
+                 of at least {} bytes each",
                 n_samples.div_ceil(4)
             ),
         });
@@ -236,7 +237,7 @@ impl SnpMajor {
         if map.len() < 4 || &map[..4] != b"GENO" {
             return Err(PopmixError::InvalidFileFormat {
                 path: geno_path.into(),
-                details: "Expected PACKEDANCESTRYMAP format".to_string(),
+                details: "not PACKEDANCESTRYMAP: the file does not start with GENO".to_string(),
             });
         }
         // record_length checked that the file holds the header and every SNP
@@ -602,7 +603,11 @@ impl SnpMajorRows {
         if keep.len() != file.n_snps {
             return Err(PopmixError::InvalidFileFormat {
                 path: file.path.clone(),
-                details: format!("{} SNPs selected of {}", keep.len(), file.n_snps),
+                details: format!(
+                    "the SNP selection has {} entries for {} SNPs",
+                    keep.len(),
+                    file.n_snps
+                ),
             });
         }
         Ok(SnpMajorRows {

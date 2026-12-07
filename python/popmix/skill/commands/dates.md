@@ -1,7 +1,7 @@
 # popmix dates
 
-DATES: estimate when a population was admixed from the decay, with genetic
-distance, of the weighted ancestry covariance (LD) of its samples, using two
+DATES: estimate when a population was admixed from how the weighted ancestry
+covariance (LD) of its samples decays with genetic distance, using two
 populations as proxies of the sources (Narasimhan et al. 2019, Chintalapati
 et al. 2022). Works with a single admixed sample and with pseudo-haploid
 ancient samples.
@@ -20,7 +20,7 @@ popmix dates --input PREFIX --admixed T --sources A,B [--bin-width CM]
 
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
-| `--input`, `-i` | text (path) | required | Genotype prefix, with a genetic map in the `.snp` (or `.bim`). All genotypes are read into memory. |
+| `--input`, `-i` | text (path) | required | Genotype prefix, with a genetic map in the `.snp` (or `.bim`). The genotypes of the admixed and source populations are read into memory. |
 | `--admixed` | text | required | The admixed population (one sample or more): DATES's test population. |
 | `--sources` | text (comma-separated) | required | Proxies for its two sources. |
 | `--bin-width` | number | 0.1 | Distance bin width in cM (DATES `binsize` x 100). |
@@ -33,7 +33,7 @@ popmix dates --input PREFIX --admixed T --sources A,B [--bin-width CM]
 | `--jackknife` / `--no-jackknife` | flag | `--jackknife` | Standard errors by a weighted jackknife over chromosomes; `--no-jackknife` is faster and gives no SE. |
 | `--qbin` | integer (at least 0) | 0 | DATES `qbin`: 0 visits every SNP pair (exact); N > 0 bins SNPs on an FFT mesh of N cells per bin, much faster on large data and slightly approximate (10 is typical). |
 | `--compat` | `dates-v753` | none (corrected) | Reproduce DATES v753's quirks (DATES-0001 to DATES-0004) for output identical to DATES. |
-| `--format` | `text`, `json`, `tsv` | `text` | `text`: the date and the first 10 bins; `json`: admixed, sources, date, SE, years, generation_time(_se), sample_age(_se), source_alleles, fit (amplitude, decay_rate, r_squared), SNPs and the first 20 bins; `tsv`: every LD bin (distance_cm, n_pairs, correlation, weighted_ld). |
+| `--format` | `text`, `json`, `tsv` | `text` | `text`: the date, the one-pulse check and the first 10 bins; `json`: admixed, sources, date, SE, years, generation_time(_se), sample_age(_se), source_alleles, fit (amplitude, decay_rate, r_squared), SNPs and the first 20 bins; `tsv`: every LD bin (distance_cm, n_pairs, correlation, weighted_ld). |
 
 ## Inputs and outputs
 
@@ -47,6 +47,9 @@ Estimated generations: 104.9 ± 40.1
 Date: 3042 ± 1163 years before the admixed samples lived (29 years/gen, taken
       as exact; give --sample-age for years BP)
 Fit R²: 0.0574 (how well one exponential fits; it does not show a single pulse)
+One pulse is not rejected: a second exponential is not supported (both
+  amplitudes and the dates' difference must clear 2 SE); admixture over a short
+  span fits one too
 SNPs used: 18620
 LD bins: 1000
 ```
@@ -74,12 +77,12 @@ popmix --threads 8 dates -i aadr_v66p1 --admixed French.DG \
 
 The two-pulse check fits A₁·e^(−n₁·d) + A₂·e^(−n₂·d) + K to the same
 bins, with jackknife SEs over chromosomes (JSON `pulse_check`; Python
-`pulse_check`, a `PulseCheck`). Two pulses are reported only when both
-amplitudes and n₂ − n₁ are more than 2 SE from zero: then the single date
-averages admixture at different times. Otherwise one pulse is not
-rejected, which does not show a single pulse: admixture over a short span
+`pulse_check`, a `PulseCheck`). popmix reports two pulses only when both
+amplitudes and n₂ − n₁ are more than 2 SE from zero; the single date then
+averages admixture at different times. Otherwise the check does not reject
+one pulse, which does not show a single pulse: admixture over a short span
 fits one exponential too, and the test has little power with few
-chromosomes. It needs the jackknife.
+chromosomes. The check needs the jackknife.
 
 - **Estimated generations ± SE**: a weighted block jackknife over
   chromosomes (what DATES reports); the full-data fit's rate is
@@ -95,8 +98,8 @@ chromosomes. It needs the jackknife.
 - A date is credible when the decay curve (the `tsv` bins) shows a clear
   exponential above noise, the SE is well below the estimate (Z = estimate
   / SE above about 2-3) and the date is stable across `--min-distance` and
-  source choices. Here the 4 Simulation.1 samples on 3 chromosomes give 65
-  ± 26 against a true 50: the toy data is small.
+  source choices. Here the 4 Simulation.1 samples on 3 chromosomes give 105
+  ± 40 against a true 50: the toy data is small.
 - The amplitude scales with the admixture proportion and with how well the
   proxies represent the sources. Very old dates (hundreds of generations)
   are hard to tell from background LD.
@@ -113,10 +116,10 @@ chromosomes. It needs the jackknife.
   ([DATES-0003](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#dates-0003-fitting-printed-values)),
   and pseudo-haploid calls counted as two alleles in the sources
   ([DATES-0004](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#dates-0004-every-sample-counted-as-diploid)).
-- DATES's `mincount` is ignored by DATES; popmix matches (a SNP is used
-  once each source has one called sample). So a source of few samples, or
-  of pseudo-haploid samples with much missing data, gives noisy weights:
-  popmix warns when a source averages fewer than 10 observed alleles per
+- DATES ignores its own `mincount`, and popmix does the same: a SNP is used
+  once each source has one called sample. A source of few samples, or of
+  pseudo-haploid samples with much missing data, therefore gives noisy
+  weights; popmix warns when a source averages fewer than 10 observed alleles per
   SNP used (`source_alleles` in JSON).
 
 ## Reference

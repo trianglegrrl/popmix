@@ -19,9 +19,9 @@ analysis is tested against the original on real data.
 | When did populations mix? | DATES, ROLLOFF |
 | How are the samples structured and related? | PCA (as smartpca), KING-robust and READ kinship, site-frequency spectra |
 
-It reads and writes VCF (read only), PLINK, EIGENSTRAT, PACKEDANCESTRYMAP,
-TGENO (the AADR's format from v66 on), PED and ANCESTRYMAP, and merges
-datasets as AdmixTools `mergeit` does.
+It reads and writes VCF, PLINK, EIGENSTRAT, PACKEDANCESTRYMAP, TGENO (the
+AADR's format from v66 on), PED and ANCESTRYMAP, and merges datasets as
+AdmixTools `mergeit` does.
 
 ## Install
 
@@ -50,12 +50,13 @@ f2(French.DG, Yoruba.DG):
 ```
 
 `aadr_v66p1` here is 27 populations of the AADR v66.p1, the set the tests
-use (`tests/golden/aadr/build_aadr_v66p1.py` builds it). A typical analysis, from your own VCF to an admixture model and a
-date:
+use (`tests/golden/aadr/build_aadr_v66p1.py` builds it).
+
+A typical analysis runs from your own VCF to an admixture model and a date:
 
 ```bash
-popmix merge --file-a my_samples.vcf.gz \
-  --file-b /references/aadr/v66.p1/v66.p1_1240K.aadr.patch.PUB \
+popmix merge --file-a /references/aadr/v66.p1/v66.p1_1240K.aadr.patch.PUB \
+  --file-b my_samples.vcf.gz \
   --output merged --output-format plink
 popmix qpadm -i merged --target MySample \
   --left French,Han --right Yoruba,Mbuti,Papuan
@@ -115,7 +116,7 @@ a 16-thread laptop:
 
 | Analysis | Original | popmix |
 |----------|----------|--------|
-| f2 blocks, 16 populations | admixtools2: 36.9 s, 7.9 GB | 0.9 s, 0.7 GB |
+| f2 blocks, 16 populations | admixtools2: 36.9 s, 7.9 GB | 0.9 s, 0.3 GB |
 | qpAdm from genotypes | admixtools2: 21.5 s | 1.0 s |
 | PCA, 10 PCs | smartpca: 83.2 s | 4.3 s |
 | ROLLOFF | ADMIXTOOLS 7.0.2: 4.3 min | 15.7 s |
@@ -124,9 +125,10 @@ a 16-thread laptop:
 | KING-robust kinship | PLINK 2: 1.2 s | 1.1 s |
 
 popmix is faster than the original in every benchmark, though only just
-for KING (at 3,970 samples PLINK 2 is 7% faster). The output is identical at 1,
-4 and 16 threads. [benchmarks/](benchmarks/) has the full results, with
-every analysis, memory and scaling to 23,089 samples.
+for KING (on the curve of 250 to 3,970 samples PLINK 2 is faster at every
+size, by 7% at 3,970). The output is identical at 1, 4 and 16 threads.
+[benchmarks/](benchmarks/) has the full results, with every analysis,
+memory and scaling to 23,089 samples.
 
 ## Agent skill
 
@@ -158,8 +160,9 @@ results) and the command line (commands, options and output formats) follow
 semantic versioning from 1.0: a 1.x release adds to them but doesn't break
 them. The Rust crates (`popmix-core`, `popmix-io`, `popmix-python`) are
 popmix's internals. You can build on them, but their Rust API has no
-stability promise, and it may change in any release, 1.x included. An analysis may still correct a result against
-its original tool in a 1.x release; DEVIATIONS.md lists each such change.
+stability promise and may change in any release, 1.x included. A 1.x release
+may still correct an analysis's result against its original tool;
+DEVIATIONS.md lists each such change.
 
 ## Citation
 
@@ -167,8 +170,8 @@ Please cite popmix as [CITATION.cff](CITATION.cff) gives it (GitHub's "Cite
 this repository" shows it as APA and BibTeX), with its DOI,
 [10.5281/zenodo.24789451](https://doi.org/10.5281/zenodo.24789451) (every
 release; Zenodo also gives each version its own), and the papers of the
-methods you use. popmix reimplements other people's methods, and they deserve the
-credit:
+methods you use. popmix reimplements other people's methods, and the credit
+is theirs:
 
 | Analysis | Papers |
 |----------|--------|
@@ -186,8 +189,8 @@ credit:
 | qpAdm and f4 calibration | Baumdicker et al. 2022 (msprime) |
 | File formats, conversion, merge | Chang et al. 2015; Danecek et al. 2021 |
 
-The admixture-graph fits match R's `optim` L-BFGS-B and its random starts
-R's Mersenne Twister (Byrd et al. 1995; Zhu et al. 1997; Morales and
+The admixture-graph fits match R's `optim` L-BFGS-B, and their random
+starts match R's Mersenne Twister (Byrd et al. 1995; Zhu et al. 1997; Morales and
 Nocedal 2011; Moré and Thuente 1994; Matsumoto and Nishimura 1998). The
 tests run on the AADR (Mallick et al. 2024). `CITATION.cff` lists all of
 these with their DOIs, and every original tool with the version the tests

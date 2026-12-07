@@ -22,7 +22,7 @@ from ._population_checks import validate_populations
 @click.command()
 @click.option("--input", "-i", "input_prefix", required=True, help="Genotype prefix")
 @click.option("--pca-pops", callback=parse_population_list, default="",
-              help="Comma-separated populations the PCA is computed on (default: all others)")
+              help="Comma-separated populations the PCA is computed on (default: all but --project-pops and Ignore)")
 @click.option("--project-pops", callback=parse_population_list, default="",
               help="Comma-separated populations projected onto the PCA")
 @click.option("--components", type=int, default=10, help="Eigenvectors reported (default: 10)")
@@ -37,8 +37,8 @@ from ._population_checks import validate_populations
 @click.option("--compat", type=click.Choice(["eigensoft-7.2.1"]), default=None,
               help="Reproduce EIGENSOFT 7.2.1 smartpca exactly (see DEVIATIONS.md)")
 @click.option("--holdout", is_flag=True, default=False,
-              help="Project every second sample of each PCA population too, and measure the projected "
-                   "samples' shrinkage toward the origin")
+              help="Hold out every second sample of each PCA population and project it, to measure "
+                   "projected samples' shrinkage toward the origin")
 @click.option("--output-prefix", "-o", required=True,
               help="Writes PREFIX.coords.tsv, .eval, .tracy_widom.tsv and .outliers.tsv")
 @click.option("--plot", default=None, help="Also plot PC1 against PC2 to this image file (needs popmix[plot])")
@@ -102,6 +102,14 @@ def kinship(input_prefix: str, populations: list, method: str, norm: str, norm_v
     samples use --method read, which compares them within one group and
     normalizes by the typical (by default median) pair.
     """
+    if method == "king":
+        # READ's normalization, windows and compat; KING-robust has none
+        ctx = click.get_current_context()
+        given = [f"--{name.replace('_', '-')}" for name in ("norm", "norm_value", "window_size", "compat")
+                 if ctx.get_parameter_source(name) not in (None, click.core.ParameterSource.DEFAULT)]
+        if given:
+            verb = "applies" if len(given) == 1 else "apply"
+            raise click.UsageError(f"{', '.join(given)} {verb} to --method read, not king")
     try:
         validate_populations(input_prefix, populations)
         pops = populations or None
@@ -135,7 +143,8 @@ def kinship(input_prefix: str, populations: list, method: str, norm: str, norm_v
 @click.option("--populations", required=True, callback=parse_population_list,
               help="Comma-separated populations, one axis each")
 @click.option("--projection", callback=parse_population_list, default="",
-              help="Comma-separated allele counts to project each population to (default: full sizes)")
+              help="Comma-separated allele counts to project each population to (default: full sample sizes, "
+                   "leaving out SNPs with missing data)")
 @click.option("--folded", is_flag=True, default=False, help="Fold the spectrum (minor allele counts)")
 @click.option("--joint", is_flag=True, default=False,
               help="admixtools2 joint_sfs(): counts among observed alleles, no projection")
@@ -150,8 +159,9 @@ def sfs(input_prefix: str, populations: list, projection: list, folded: bool, jo
     """Site-frequency spectrum, as dadi (projected) or admixtools2 joint_sfs().
 
     Writes one row per entry: the count in each population and n, the number
-    of SNPs (expected, after projection). For one population, also prints S,
-    pi, Watterson's theta and Tajima's D to stderr.
+    of SNPs (expected, after projection). For one population, unfolded and
+    without --joint, also prints S, pi, Watterson's theta and Tajima's D to
+    stderr.
     """
     import itertools
 
@@ -196,7 +206,7 @@ def sfs(input_prefix: str, populations: list, projection: list, folded: bool, jo
 @click.option("--cv", type=int, default=None, help="Folds of cross-validation")
 @click.option("--chromosomes", callback=parse_population_list, default="",
               help="Comma-separated chromosomes to use (default: all)")
-@click.option("--seed", type=int, default=1, help="Seed for the random start (default: 1)")
+@click.option("--seed", type=int, default=1, help="Seed for the random start and the CV folds (default: 1)")
 @click.option("--tolerance", type=float, default=1e-4,
               help="Stop when the log-likelihood improves by less than this (default: 1e-4)")
 @click.option("--output-prefix", "-o", required=True,

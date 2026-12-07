@@ -1,8 +1,8 @@
 # popmix install-skill
 
-Install this agent skill (SKILL.md and one file per command, as shipped
-inside the installed popmix package) where Claude Code finds personal
-skills, `~/.claude/skills/popmix`, or into any directory.
+Install this agent skill (SKILL.md and one file per command, shipped
+inside the popmix package) into `~/.claude/skills/popmix`, where Claude
+Code finds personal skills, or into any directory.
 
 ## Synopsis
 
@@ -15,14 +15,14 @@ popmix install-skill [--dest DIR] [--force]
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
 | `--dest` | text (path) | `~/.claude/skills/popmix` | Directory to install into (`~` is expanded). For a project skill, use `.claude/skills/popmix` in the project. |
-| `--force` | flag | off | Replace an earlier copy of the popmix skill at `--dest` (for example after upgrading popmix). Without it an existing copy is left alone and the command exits 1. |
+| `--force` | flag | off | Replace an earlier copy of the popmix skill at `--dest` (for example after upgrading popmix). Without it the command leaves an existing copy alone and exits 1. |
 
 ## Inputs and outputs
 
 Copies the skill files from the package (`popmix/skill/`) into `--dest`
-and prints `Installed the popmix <version> skill (<n> files) to DEST`. An empty
-directory at `--dest` is filled; a directory holding something other than a
-popmix skill is never replaced, even with `--force`.
+and prints `Installed the popmix <version> skill (<n> files) to DEST`. It
+fills an empty directory at `--dest`, but never replaces a directory holding
+anything other than a popmix skill, even with `--force`.
 
 ## Examples
 
@@ -42,9 +42,9 @@ popmix install-skill --dest .claude/skills/popmix
 
 ## Reading the result
 
-Claude Code loads the skill in new sessions; it states the popmix version
-it documents (`This skill documents popmix X.` in SKILL.md), which should
-match `popmix --version`.
+Claude Code loads the skill in new sessions. SKILL.md states the popmix
+version it documents (`This skill documents popmix X.`), which should match
+`popmix --version`.
 
 ## Caveats
 

@@ -39,7 +39,7 @@ popmix populations aadr_v66p1 --filter "*Yamnaya*"
 
 ## Reading the result
 
-The text format ends with tips that show how to pass names to other
+Without `--filter`, the text format ends with tips that show how to pass names to other
 commands. For scripts use `--format tsv` or `json`.
 
 ## Caveats

@@ -455,7 +455,8 @@ pub fn check_sorted(snps: &[Snp]) -> crate::Result<()> {
         if let Some(problem) = problem {
             return Err(crate::PopmixError::data(format!(
                 "SNPs are not sorted by chromosome and position: at {}, {problem}; sort them \
-                 first (plink2 --sort-vars, for one)",
+                 first (with PLINK 2: plink2 --bfile IN --sort-vars --make-pgen --out TMP, then \
+                 plink2 --pfile TMP --make-bed --out SORTED)",
                 snp.id
             )));
         }

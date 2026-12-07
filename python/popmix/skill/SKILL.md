@@ -7,18 +7,20 @@ description: Population-genetics analyses of genotype data with popmix, from the
 
 This skill documents popmix 1.1.0.
 
-popmix is an MIT-licensed reimplementation, in Rust with a Python package and
-a `popmix` command line, of the standard tools for ancient and present-day
-population genetics: admixtools2 (f-statistics, qpAdm, qpWave, qpGraph,
-graph search), ADMIXTOOLS (ROLLOFF, convertf, mergeit), DATES, EIGENSOFT
-smartpca, ADMIXTURE, PLINK 2's KING-robust kinship, READv2 and admixtools2 /
-dadi site-frequency spectra. Every analysis is checked against its reference
-tool on real data (AADR v66.p1); where the reference has a bug popmix
-corrects it by default and reproduces it with a `--compat` flag (see
+popmix is an MIT-licensed reimplementation of the standard tools for
+ancient and present-day population genetics: admixtools2 (f-statistics,
+qpAdm, qpWave, qpGraph, graph search), ADMIXTOOLS (ROLLOFF, convertf,
+mergeit), DATES, EIGENSOFT smartpca, ADMIXTURE, PLINK 2's KING-robust
+kinship, READv2 and admixtools2 / dadi site-frequency spectra. It is
+written in Rust, with a Python package and a `popmix` command line. Every
+analysis is checked against its reference tool on real data (AADR
+v66.p1); where the reference has a bug, popmix corrects it by default and
+reproduces it with a `--compat` flag (see
 [Deviations](#deviations-and-compat-flags)).
 
-Check what is installed with `popmix --version`; if it is not this version,
-some options here may differ, and `popmix <command> --help` is authoritative.
+Check the installed version with `popmix --version`. If it is another
+version, some options here may differ; `popmix <command> --help` is
+authoritative.
 Reinstall the matching skill with `popmix install-skill --force`.
 
 ## Which command for which question
@@ -45,11 +47,12 @@ Reinstall the matching skill with `popmix install-skill --force`.
 | Site-frequency spectrum, Tajima's D | [sfs](commands/sfs.md) | dadi, admixtools2 `joint_sfs()` |
 | Install this skill for Claude Code | [install-skill](commands/install-skill.md) | |
 
-A typical f-statistics session: `populations` to find the exact names, then
-either pass `--input PREFIX` to each command (f2 blocks are extracted for
-that command's populations), or run `extract-f2` once for every population
-of the project and pass `--f2-dir` to the rest, which is faster and puts
-every statistic on the same SNP set, as admixtools2 does with precomputed f2.
+A typical f-statistics session starts with `populations` to find the exact
+names. Then either pass `--input PREFIX` to each command, which extracts f2
+blocks for that command's populations, or run `extract-f2` once for every
+population of the project and pass `--f2-dir` to the rest. The second way
+is faster and puts every statistic on the same SNP set, as admixtools2 does
+with precomputed f2.
 
 ## Command index
 
@@ -61,7 +64,7 @@ reference tool.
 - [calibrate-f4](commands/calibrate-f4.md): how often an f4 is non-zero over simulated replicates
 - [calibrate-qpadm](commands/calibrate-qpadm.md): how often a qpAdm model is rejected over simulated replicates
 - [convertf](commands/convertf.md): convert between genotype formats
-- [dates](commands/dates.md): admixture date from weighted LD (DATES)
+- [dates](commands/dates.md): admixture date from weighted ancestry covariance (DATES)
 - [dstat-matrix](commands/dstat-matrix.md): D or f4 for every pair of populations
 - [extract-f2](commands/extract-f2.md): compute and save f2 blocks
 - [f2](commands/f2.md): f2 between two populations
@@ -89,8 +92,8 @@ reference tool.
 
 Every command's analysis is also a Python function with the same
 defaults, and the package has more (many qpAdm models at once, resampling,
-graph comparison, admixtools2's f2 directories). Use it for loops over
-models and for results that go on into pandas or plots.
+graph comparison, admixtools2's f2 directories). Use it to loop over
+models and to pass results on to pandas or plots.
 [python-api.md](python-api.md) lists every public name and every field of
 every result.
 
@@ -109,12 +112,12 @@ Global options go before the command: `popmix --threads 8 qpadm ...`.
 ## Input formats
 
 Most commands take a genotype **prefix**: the path without the extension,
-shared by the dataset's files. A VCF is given by its full path, with the
-extension. The format is detected from the files:
+shared by the dataset's files. Give a VCF by its full path, with the
+extension. popmix detects the format from the files:
 
 | Format | Files | Notes |
 |--------|-------|-------|
-| PACKEDANCESTRYMAP | `.geno` (binary, `GENO` header), `.snp`, `.ind` | Packed EIGENSTRAT, one record per SNP. Streamed SNP by SNP by `extract-f2` and the f-statistic commands, so it is the format to use for large data. |
+| PACKEDANCESTRYMAP | `.geno` (binary, `GENO` header), `.snp`, `.ind` | Packed EIGENSTRAT, one record per SNP. `extract-f2` and the f-statistic commands stream it SNP by SNP, so use it for large data. |
 | TGENO | `.geno` (binary, `TGENO` header), `.snp`, `.ind` | Packed, one record per individual (AADR v66 and later). |
 | EIGENSTRAT | `.geno` (text, one digit per sample: 0, 1, 2 or 9 for missing), `.snp`, `.ind` | `.snp`: id, chromosome, genetic position (Morgans), physical position, two alleles. `.ind`: sample, sex, population. |
 | PLINK (PACKEDPED) | `.bed`, `.bim`, `.fam` | The population is the family ID (first `.fam` column). Genetic positions are read in Morgans; a `.bim` whose largest position is over 10 is taken as centimorgans. |
@@ -122,8 +125,8 @@ extension. The format is detected from the files:
 | ANCESTRYMAP | `.ancestrymapgeno`, `.snp`, `.ind` | Sparse text. |
 | VCF | `.vcf` or `.vcf.gz` (full path) | Input only. Biallelic SNPs only (others are skipped and counted); FILTER is not read; each sample is its own population, so merge with a labeled panel or convert and edit the `.ind`. |
 
-Population labels come from the `.ind` (or `.fam`); relabeling samples, or
-setting a sample's population to `Ignore`, is done by editing that file.
+Population labels come from the `.ind` (or `.fam`); to relabel samples, or
+to set a sample's population to `Ignore`, edit that file.
 `pca`, `kinship`, `admixture` and `extract-f2` leave out `Ignore` when they
 default to all populations.
 
@@ -144,8 +147,8 @@ need the genetic map column; with a map of all zeros, f2 blocks fall back to
   or `--f2-dir DIR` (from `extract-f2`), never both.
 - **Pseudo-haploid samples** (ancient samples with one allele called per
   SNP, coded 0 or 2) count one allele per SNP in f-statistics, f2 blocks,
-  SFS and DATES. Which samples are pseudo-haploid is set by
-  `--pseudohaploid` where a command has it: `detect` (default) takes those
+  SFS and DATES. Where a command has `--pseudohaploid`, it sets which
+  samples are pseudo-haploid: `detect` (default) takes those
   with no heterozygous call at any SNP; `admixtools2` takes those with none
   among the first 1,000 SNPs, which also catches some diploid genomes
   ([ADMIXTOOLS2-0007](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#admixtools2-0007-diploid-genomes-taken-as-pseudo-haploid)),
@@ -181,9 +184,9 @@ switches reproduce the reference exactly, for checking against it:
 
 ## Example data
 
-Every example marked `# runs` in these files is executed by popmix's test
-suite (tests/python/test_skill.py) in a directory holding copies of the
-small data bundled in the repository, so the examples cannot go stale:
+popmix's test suite (tests/python/test_skill.py) runs every example marked
+`# runs` in these files, in a directory holding copies of the small data
+bundled in the repository, so the examples cannot go stale:
 
 - `family.geno/.snp/.ind`: tests/golden/dates/family_chr20_22, PACKEDANCESTRYMAP,
   50 samples and 21,175 SNPs on chromosomes 20-22: French (24) and Yoruba
@@ -199,8 +202,8 @@ small data bundled in the repository, so the examples cannot go stale:
 
 Examples marked `# not run: ...` need large data such as the AADR
 (`aadr_v66p1` in these files: AADR v66.p1 with each population labelled by
-its data type, as `French.DG`); adapt the path, and check the population
-names, which are illustrative, with `popmix populations PREFIX --filter`.
+its data type, as `French.DG`); adapt the path, and check the illustrative
+population names with `popmix populations PREFIX --filter`.
 Use AADR v66.p1 or later, never v62.0 or v66.0: those hold the 161 genomes
 of Jacobs et al. 2019 that v66.p1 withdrew.
 

@@ -146,7 +146,11 @@ impl EigenstratReader {
                 return Err(PopmixError::parse(
                     &geno_path,
                     line_num + 1,
-                    format!("Expected {} genotypes, got {}", n_samples, line_bytes.len()),
+                    format!(
+                        "Expected {} genotypes (one per sample in the .ind), got {}",
+                        n_samples,
+                        line_bytes.len()
+                    ),
                 ));
             }
 
@@ -160,11 +164,12 @@ impl EigenstratReader {
 
         // Verify we read the expected number of SNPs
         if out_idx != n_snps {
-            return Err(PopmixError::parse(
-                &geno_path,
-                0,
-                format!("Expected {n_snps} SNPs in range, but only read {out_idx}"),
-            ));
+            // the file ended: no line to point at, so its length is given
+            return Err(PopmixError::data(format!(
+                "{geno_path}: the .geno has {} lines, fewer than the {} SNPs in the .snp",
+                range.start + out_idx,
+                self.snps.len()
+            )));
         }
 
         // Subset SNP metadata
@@ -180,6 +185,9 @@ impl EigenstratReader {
         let reader = BufReader::new(file);
 
         let n_samples = self.samples.len();
+        if snp_idx >= self.snps.len() {
+            return Err(PopmixError::out_of_range("SNP", snp_idx, self.snps.len()));
+        }
 
         // Skip to the requested line
         for (line_num, line_result) in reader.lines().enumerate() {
@@ -195,7 +203,11 @@ impl EigenstratReader {
                 return Err(PopmixError::parse(
                     &geno_path,
                     line_num + 1,
-                    format!("Expected {} genotypes, got {}", n_samples, line_bytes.len()),
+                    format!(
+                        "Expected {} genotypes (one per sample in the .ind), got {}",
+                        n_samples,
+                        line_bytes.len()
+                    ),
                 ));
             }
 
@@ -205,11 +217,11 @@ impl EigenstratReader {
                 .collect();
         }
 
-        Err(PopmixError::parse(
-            &geno_path,
-            0,
-            format!("SNP index {snp_idx} out of range"),
-        ))
+        Err(PopmixError::data(format!(
+            "{geno_path}: the .geno has no line for SNP {} of the {} in the .snp",
+            snp_idx + 1,
+            self.snps.len()
+        )))
     }
 
     /// Detect ploidy for each sample based on heterozygosity.
@@ -406,5 +418,60 @@ mod tests {
                 .to_string();
             assert!(err.contains("SNP range"), "{range:?}: {err}");
         }
+    }
+
+    /// An EIGENSTRAT set of 3 SNPs and 2 samples whose .geno has `lines`.
+    fn short_geno(dir: &std::path::Path, lines: &str) -> std::path::PathBuf {
+        let p = dir.join("x");
+        std::fs::write(
+            format!("{}.snp", p.display()),
+            "s1 1 0.01 100 A G\ns2 1 0.02 200 A G\ns3 1 0.03 300 A G\n",
+        )
+        .unwrap();
+        std::fs::write(format!("{}.ind", p.display()), "a U P\nb U P\n").unwrap();
+        std::fs::write(format!("{}.geno", p.display()), lines).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_short_geno_says_how_many_lines_it_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = short_geno(dir.path(), "01\n22\n");
+        let err = EigenstratReader::new(&p)
+            .unwrap()
+            .read_all()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("the .geno has 2 lines, fewer than the 3 SNPs in the .snp"),
+            "{err}"
+        );
+        assert!(!err.contains("line 0"), "{err}");
+    }
+
+    #[test]
+    fn reading_a_snp_past_the_short_geno_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = short_geno(dir.path(), "01\n22\n");
+        let err = EigenstratReader::new(&p)
+            .unwrap()
+            .read_snp(2)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("the .geno has no line for SNP 3 of the 3 in the .snp"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn reading_a_snp_index_past_the_snps_is_out_of_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = short_geno(dir.path(), "01\n22\n10\n");
+        let reader = EigenstratReader::new(&p).unwrap();
+        assert!(matches!(
+            reader.read_snp(3),
+            Err(PopmixError::IndexOutOfRange { .. })
+        ));
     }
 }

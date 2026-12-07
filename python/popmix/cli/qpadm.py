@@ -29,18 +29,22 @@ from ._population_checks import validate_populations
 @click.command()
 @click.option("--target", required=True, help="Target population to model")
 @click.option("--left", required=True, callback=parse_population_list, help="Source populations (comma-separated)")
-@click.option("--right", required=True, callback=parse_population_list, help="Outgroup populations (comma-separated)")
-@click.option("--constrained/--unconstrained", default=False, help="Constrain weights to [0, 1]")
+@click.option("--right", required=True, callback=parse_population_list, help="Right (outgroup) populations (comma-separated)")
+@click.option("--constrained/--unconstrained", default=False,
+              help="Constrain weights to [0, 1] (default: unconstrained)")
 @click.option("--compat", type=click.Choice(["admixtools2-2.0.10"]), default=None,
               help="Reproduce admixtools2's popdrop nested path, which compares siblings (see DEVIATIONS.md)")
 @click.option("--fudge", type=float, default=1e-4,
-              help="Regularisation of the f4 covariance, added to its diagonal as a fraction of its trace "
+              help="Regularization of the f4 covariance, added to its diagonal as a fraction of its trace "
                    "(admixtools2 fudge; default: 1e-4)")
 @click.option("--alpha", type=click.FloatRange(0, 1, min_open=True, max_open=True), default=0.05,
               help="Significance level: p at or below it rejects the model (default: 0.05)")
 @f2_source_options
 @click.option("--f4-snps", type=click.Choice(["f2", "model", "each"]), default="f2",
-              help="With --input: where each f4 comes from. f2 (default): f2 blocks on the SNPs every population has data for, polymorphic ones, as admixtools2 qpadm(f2_from_geno(...)); model: from the genotypes on the SNPs every population has data for, as admixtools2 qpadm(prefix); each: each f4 on the SNPs its four populations have data for, as "
+              help="With --input: where each f4 comes from. f2 (default): f2 blocks, on the polymorphic SNPs with "
+                   "data in every population, as admixtools2 qpadm(f2_from_geno(...)); model: the genotypes, on the "
+                   "SNPs with data in every population, monomorphic ones included, as admixtools2 qpadm(prefix); "
+                   "each: each f4 on the SNPs with data in its own four populations, as "
                    "qpadm(prefix, allsnps = TRUE)")
 @click.option("--output-prefix", "-o", default=None,
               help="Also write PREFIX.weights.tsv, .rankdrop.tsv, .popdrop.tsv and .json")
@@ -50,19 +54,19 @@ def qpadm(target: str, left: list, right: list, constrained: bool, compat: str |
           alpha: float, input_prefix: str | None,
           f2_dir: str | None, block_size: float, maxmiss: float, all_chromosomes: bool, f4_snps: str,
           output_prefix: str | None, output_format: str):
-    """Estimate admixture weights using qpAdm.
+    """Estimate admixture weights with qpAdm.
 
-    Models TARGET as a mixture of LEFT (source) populations, using RIGHT
-    populations as outgroups to constrain the model. Also gives the rank
-    tests of the target and sources (admixtools2's rankdrop) and fits every
-    subset of the sources (its popdrop table: pattern 1 marks a source left
-    out; best marks the nested path).
+    Models TARGET as a mixture of the LEFT (source) populations, tested
+    against the RIGHT (outgroup) populations. Also gives the rank tests of
+    the target and sources (admixtools2's rankdrop) and fits every subset of
+    the sources (its popdrop table: pattern 1 marks a source left out; best
+    marks the nested path).
     """
     if len(left) < 1:
-        click.echo("Error: Need at least 1 source population in --left", err=True)
+        click.echo("Error: --left needs at least 1 source population", err=True)
         sys.exit(1)
     if len(right) < 2:
-        click.echo("Error: Need at least 2 outgroup populations in --right", err=True)
+        click.echo("Error: --right needs at least 2 populations", err=True)
         sys.exit(1)
 
     all_pops = [target] + list(left) + list(right)
@@ -176,27 +180,31 @@ def _rank_reading(rank: int, max_rank: int) -> str:
 @click.option("--left", required=True, callback=parse_population_list, help="Left populations (comma-separated)")
 @click.option("--right", required=True, callback=parse_population_list, help="Right populations (comma-separated)")
 @click.option("--fudge", type=float, default=1e-4,
-              help="Regularisation of the f4 covariance, added to its diagonal as a fraction of its trace "
+              help="Regularization of the f4 covariance, added to its diagonal as a fraction of its trace "
                    "(admixtools2 fudge; default: 1e-4)")
 @click.option("--alpha", type=click.FloatRange(0, 1, min_open=True, max_open=True), default=0.05,
               help="Significance level of the rank tests (default: 0.05)")
 @f2_source_options
 @click.option("--f4-snps", type=click.Choice(["f2", "model"]), default="f2",
-              help="With --input: where each f4 comes from. f2 (default): f2 blocks on the SNPs every population has data for, polymorphic ones, as admixtools2 qpadm(f2_from_geno(...)); model: from the genotypes on the SNPs every population has data for, as admixtools2 qpadm(prefix)")
+              help="With --input: where each f4 comes from. f2 (default): f2 blocks, on the polymorphic SNPs with "
+                   "data in every population, as admixtools2 qpwave(f2_from_geno(...)); model: the genotypes, on "
+                   "the SNPs with data in every population, monomorphic ones included, as admixtools2 "
+                   "qpwave(prefix)")
 @click.option("--format", "output_format", type=click.Choice(["text", "json", "tsv"]), default="text",
               help="Output format")
 def qpwave(left: list, right: list, fudge: float, alpha: float, input_prefix: str | None, f2_dir: str | None,
            block_size: float, maxmiss: float, all_chromosomes: bool, f4_snps: str, output_format: str):
-    """Test admixture wave count using qpWave.
+    """Count streams of ancestry with qpWave.
 
-    Tests whether LEFT populations can be modeled as mixtures of common
-    ancestral sources, using RIGHT populations as outgroups.
+    Tests how many streams of ancestry, as seen from the RIGHT (outgroup)
+    populations, the LEFT populations descend from: a rank test for each
+    rank, and the lowest rank not rejected.
     """
     if len(left) < 2:
-        click.echo("Error: Need at least 2 populations in --left", err=True)
+        click.echo("Error: --left needs at least 2 populations", err=True)
         sys.exit(1)
     if len(right) < 2:
-        click.echo("Error: Need at least 2 populations in --right", err=True)
+        click.echo("Error: --right needs at least 2 populations", err=True)
         sys.exit(1)
 
     all_pops = list(left) + list(right)
@@ -244,9 +252,11 @@ def qpwave(left: list, right: list, fudge: float, alpha: float, input_prefix: st
               help="Populations distributed between sources and right (comma-separated)")
 @click.option("--rightfix", callback=parse_population_list, default="",
               help="Populations on the right in every model (comma-separated)")
-@click.option("--constrained/--unconstrained", default=False, help="Constrain weights to [0, 1]")
+@click.option("--constrained/--unconstrained", default=False,
+              help="Constrain weights to [0, 1] (default: unconstrained)")
 @click.option("--fudge", type=float, default=1e-4,
-              help="Regularisation of the f4 covariance (admixtools2 fudge; default: 1e-4)")
+              help="Regularization of the f4 covariance, added to its diagonal as a fraction of its trace "
+                   "(admixtools2 fudge; default: 1e-4)")
 @click.option("--alpha", type=click.FloatRange(0, 1, min_open=True, max_open=True), default=0.05,
               help="Significance level for each model's status (default: 0.05)")
 @f2_source_options
@@ -256,11 +266,13 @@ def qpadm_rotate(target: str, leftright: list, rightfix: list, constrained: bool
                  all_chromosomes: bool, output: str | None):
     """Fit every qpAdm model of a rotation (admixtools2 qpadm_rotate).
 
-    Each subset of LEFTRIGHT in turn is the sources, and the rest of it,
-    after RIGHTFIX, the right populations. Writes one TSV row per model:
-    its sources and right populations, chisq, dof, p, feasibility, status
-    at --alpha, and the weights and SEs in source order. The p-values are
-    not corrected for testing every model; the number tested is warned.
+    The sources are, in turn, each non-empty subset of LEFTRIGHT that
+    leaves more populations on the right than sources; the right
+    populations are RIGHTFIX followed by the rest of LEFTRIGHT. Writes one
+    TSV row per model: its sources and right populations, chisq, dof, p,
+    feasibility, status at --alpha, and the weights and SEs in source order.
+    The p-values are not corrected for testing every model; a warning gives
+    the number tested.
     """
     try:
         f2_blocks = load_f2_blocks(input_prefix, f2_dir, [target, *leftright, *rightfix], block_size, maxmiss,

@@ -23,7 +23,7 @@ popmix qpadm --target T --left S1,S2,... --right R1,R2,... (--input PREFIX | --f
 | `--constrained` / `--unconstrained` | flag | `--unconstrained` | `--constrained` keeps every weight in [0, 1] (quadratic programming), as admixtools2 `constrained = TRUE`; the default allows any weights summing to 1. |
 | `--compat` | `admixtools2-2.0.10` | none (corrected) | Reproduce admixtools2's popdrop nested path (`best`), which compares siblings instead of nested models (DEVIATIONS.md ADMIXTOOLS2-0001). |
 | `--alpha` | number (0 to 1) | 0.05 | Significance level: p at or below it rejects the model. |
-| `--fudge` | number | 1e-4 | Regularisation of the f4 covariance: this fraction of its trace is added to its diagonal (admixtools2 `fudge`). |
+| `--fudge` | number | 1e-4 | Regularization of the f4 covariance: this fraction of its trace is added to its diagonal (admixtools2 `fudge`). |
 | `--input`, `-i` | text (path) | none | Genotype prefix. f2 blocks are extracted for exactly this command's populations, on the SNPs with data in all of them (with `--maxmiss 0`). Give this or `--f2-dir`. |
 | `--f2-dir` | path (directory) | none | Read f2 blocks saved by [extract-f2](extract-f2.md) instead of genotypes; every population must be in them. The SNP set is the one extract-f2 chose. |
 | `--block-size` | number | 0.05 | With `--input`: jackknife block length in Morgans. |
@@ -34,13 +34,13 @@ popmix qpadm --target T --left S1,S2,... --right R1,R2,... (--input PREFIX | --f
 | `--transitions-only` | flag | off | With `--input`: use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | With `--input`: drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | With `--input`: drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | With `--input`: never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | With `--input`: use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | With `--input`: never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--relabel` | text (path) | none | With `--input`: give samples new populations: `ID POPULATION` per line, as admixtools2 `inds`/`pops`. Population names given to the command are those after relabelling. |
 | `--relabel-pops` | text (path) | none | With `--input`: rename populations: `OLD NEW` per line, applied after `--relabel` (merge two populations by giving them one name). |
-| `--f4-snps` | `f2`, `model`, `each` | `f2` | With `--input`: where each f4 comes from. `f2`: f2 blocks on the SNPs every population has data for, polymorphic ones only, as admixtools2 `qpadm(f2_from_geno(...))`. `model`: from the genotypes on the SNPs every population has data for, monomorphic ones included, as admixtools2 `qpadm(prefix)`; the f2-block options (`--maxmiss`, SNP filters, sample selection) do not apply. `each`: each f4 on the SNPs its four populations have data for, as `qpadm(prefix, allsnps = TRUE)`: more SNPs, but with much missing data admixtools2 warns of false positives. |
+| `--f4-snps` | `f2`, `model`, `each` | `f2` | With `--input`: where each f4 comes from. `f2`: f2 blocks on the SNPs every population has data for, polymorphic ones only, as admixtools2 `qpadm(f2_from_geno(...))`. `model`: from the genotypes on the SNPs every population has data for, monomorphic ones included, as admixtools2 `qpadm(prefix)`; the f2-block options (`--maxmiss`, SNP filters, sample selection) are refused with it. `each`: each f4 on the SNPs its four populations have data for, as `qpadm(prefix, allsnps = TRUE)`: more SNPs, but with much missing data admixtools2 warns of false positives. |
 | `--output-prefix`, `-o` | text (path) | none | Also write `PREFIX.weights.tsv`, `PREFIX.rankdrop.tsv`, `PREFIX.popdrop.tsv` and `PREFIX.json` (full precision). |
 | `--format` | `text`, `json`, `tsv` | `text` | `json`: target, sources, weights, se and z (by source), chisq, dof, p (null when untestable), feasible, n_blocks, n_snps, `assessment` (status, alpha, notes), `rankdrop` (f4rank, dof, chisq, p) and `popdrop` (one object per row, admixtools2's columns). `tsv`: one row per source with weight, se, z, chisq, dof, p, feasible, n_blocks, n_snps, at 12 significant digits. |
 
@@ -133,9 +133,10 @@ popmix qpadm --f2-dir f2_eu --target Spain_EN --left Turkey_N,Serbia_IronGates_M
 ## Caveats
 
 - chi-squared treats the jackknife covariance of the f4 statistics as
-  known. With g blocks and p = (left - 1)(right - 1) statistics it is
-  inflated about (g - 1)/(g - p - 2)-fold (Hotelling's T²), so p is too
-  small; popmix warns past 10% and when g <= p + 2, and below 20 blocks.
+  known. With g blocks and p = (left - 1)(right - 1) statistics, chi-squared
+  is inflated about (g - 1)/(g - p - 2)-fold (Hotelling's T²), so p is too
+  small; popmix warns when the inflation passes 10%, when g <= p + 2, and
+  below 20 blocks.
 - The right populations must be differently related to the sources;
   otherwise weights are unstable (large SEs) and the test has no power.
 - `--input` extracts f2 for exactly the model's populations, on the SNPs
@@ -148,7 +149,8 @@ popmix qpadm --f2-dir f2_eu --target Spain_EN --left Turkey_N,Serbia_IronGates_M
 - Constrained fits with three or more sources work, where admixtools2
   stops with an error
   ([ADMIXTOOLS2-0002](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#admixtools2-0002-constrained-qpadm-stops-with-three-or-more-sources)).
-- The CLI reports the full model and its popdrop table; rank drops,
+- The CLI reports the full model, its rank tests and its popdrop table,
+  and [qpadm-rotate](qpadm-rotate.md) fits rotations; fits at one rank,
   rotations and model sets are in the Python API (`pm.qpadm_p`,
   `pm.qpadm_rotate`, `pm.qpadm_multi`, `pm.qpadm_models`). Their p-values
   are not corrected for testing many models: they warn with the number of

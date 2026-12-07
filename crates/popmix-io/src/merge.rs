@@ -308,8 +308,16 @@ pub fn plan_merge_on(
             duplicates.join(", ")
         )));
     }
-    let (merged_snps, mut stats) = build_snp_intersection_on(snps_a, snps_b, strand_check);
+    let (mut merged_snps, mut stats) = build_snp_intersection_on(snps_a, snps_b, strand_check);
     check_same_build(&stats)?;
+    // A merged SNP is file A's record; a file with no genetic map (a VCF's
+    // SNPs are all at 0) left the merged data with none, and DATES and
+    // ROLLOFF then refused it. File B's map is used when A has none.
+    if !has_genetic_map(snps_a) && has_genetic_map(snps_b) {
+        for m in &mut merged_snps {
+            m.snp.position_morgans = snps_b[m.file_b_idx].position_morgans;
+        }
+    }
     if merged_snps.is_empty() {
         return Err(PopmixError::data(
             "No overlapping SNPs found between the two files",
@@ -319,6 +327,14 @@ pub fn plan_merge_on(
     samples.extend(samples_b.iter().cloned());
     stats.samples_total = samples.len();
     Ok((merged_snps, samples, stats))
+}
+
+/// Whether `snps` have a genetic map: not every SNP at one genetic position.
+fn has_genetic_map(snps: &[Snp]) -> bool {
+    snps.first().is_some_and(|f| {
+        snps.iter()
+            .any(|s| s.position_morgans != f.position_morgans)
+    })
 }
 
 /// Most mismatched alleles, as a fraction of the shared SNPs whose alleles
@@ -347,8 +363,8 @@ pub fn check_same_build(stats: &MergeStats) -> Result<()> {
         return Ok(());
     }
     Err(PopmixError::data(format!(
-        "file A and file B disagree on the alleles of {mismatched} of the {compared} SNPs at \
-         positions they share ({:.0}%), where files on one genome build disagree at well \
+        "file A and file B disagree on the alleles of {mismatched} of the {compared} comparable \
+         SNPs at positions they share ({:.0}%), where files on one genome build disagree at well \
          under 1%: they are probably on different genome builds (GRCh37 and GRCh38, say), \
          whose SNPs at one position are unrelated; lift one over to the other's build \
          before merging",

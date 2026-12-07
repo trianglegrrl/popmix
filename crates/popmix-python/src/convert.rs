@@ -36,8 +36,8 @@ use crate::warnings::{open_vcf, with_warnings};
 /// output_format
 ///     Output format: "ancestrymap", "eigenstrat", "packedancestrymap", "packedped" (or
 ///     "plink", "bed"), "ped" (or "pedmap") or "tgeno" (or
-///     "transpose_packed"), in any case.
-///     "vcf" raises ``InputError``.
+///     "transpose_packed") or "vcf" (BGZF-compressed when the name ends in
+///     .gz), in any case.
 /// input_format
 ///     Input format, by the same names or "vcf"; None (the default) to
 ///     detect it from the files.
@@ -411,8 +411,8 @@ fn convertf_files(
 /// output_format
 ///     Output format: "ancestrymap", "eigenstrat", "packedancestrymap", "packedped" (or
 ///     "plink", "bed"), "ped" (or "pedmap") or "tgeno" (or
-///     "transpose_packed"), in any case.
-///     "vcf" raises ``InputError``.
+///     "transpose_packed") or "vcf" (BGZF-compressed when the name ends in
+///     .gz), in any case.
 /// input_format_a, input_format_b
 ///     Format of ``file_a`` / ``file_b``, by the same names or "vcf"; None
 ///     (the default) to detect it from the files.

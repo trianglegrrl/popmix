@@ -51,7 +51,7 @@ LEFT_OUT = ("left out the curve determines no date (its LD rises with distance, 
 
 def test_left_out_fits_that_give_no_date_are_named():
     messages = caught(lambda: pm.dates(SMALL, "Simulation.1", ["Yoruba", "Simulation"]))
-    assert f"DATES: with chromosome 21, 22 {LEFT_OUT}" in messages
+    assert f"DATES: with chromosome 21 or 22 {LEFT_OUT}" in messages
 
 
 def test_left_out_fits_that_date_the_admixture_do_not_warn():

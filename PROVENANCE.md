@@ -30,10 +30,11 @@ papers, documentation and black-box output only (CLAUDE.md, "Provenance").
 | READv2 | GPL-3 | `LICENSE` |
 | ADMIXTURE 1.3.0 | closed source, free for academic use | distribution |
 
-The golden tests also run dadi 2.4.4 (site frequency spectra), PLINK 1.9
-(`--bmerge`, for the SNPs a merge must flip) and BCFtools (reading the VCF
-popmix writes), as black boxes. KING-robust kinship was written from
-Manichaikul et al. 2010 and checked against PLINK 2's implementation.
+The golden tests also run dadi 2.4.4 (site frequency spectra) and BCFtools
+(reading the VCF popmix writes), and the merge was also checked against
+PLINK 1.9 (`--bmerge`, for the SNPs a merge must flip), as black boxes.
+KING-robust kinship was written from Manichaikul et al. 2010 and checked
+against PLINK 2's implementation.
 `CITATION.cff` cites every tool here, at the version its goldens ran, and
 the paper of every method popmix implements (README.md, "Citation").
 
@@ -85,9 +86,9 @@ None of these is the substance of the new code.
 Everything else: the f-statistics, f2 blocks and blocks, qpWave, qpAdm,
 qpadm_p, rotation and pairs, SFS, genotype matrices, KING-robust kinship
 (which differs in implementation from PLINK 2's), ADMIXTURE
-(SQUAREM, where ADMIXTURE's source is unpublished), every reader and writer in `popmix-io` (merge, VCF, TGENO),
-and the Python bindings, CLI, f2 directories, DOT, RDS, plots and SFS
-wrappers.
+(SQUAREM, where ADMIXTURE's source is unpublished), every reader and
+writer in `popmix-io` (merge, VCF, TGENO), and the Python bindings, CLI, f2
+directories, DOT, RDS, plots and SFS wrappers.
 
 ### Corrected by the independent review (2026-10-29, C7)
 
@@ -123,10 +124,9 @@ which had not seen the old code or the reference's source, implemented it.
 Before the provenance rule (2026-10-25), agents translated some modules
 from the reference tools' source: those are the modules rewritten in C2 or
 removed (above). Since the rule, no agent works from a GPL tool's source.
-The models were
-trained on public code, which may include the reference tools; a
-similarity comparison of popmix against those sources, by someone outside
-development, is a question for the legal review (C7).
+The models were trained on public code, which may include the reference
+tools; a similarity comparison of popmix against those sources, by someone
+outside development, is a question for the legal review (C7).
 
 ## Removed
 

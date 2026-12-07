@@ -57,7 +57,7 @@ popmix qpdstat -i aadr_v66p1 --d-mode \
 ## Reading the result
 
 `z` is est / se from the block jackknife and `p` its two-sided normal
-p-value; |z| > 3 is the usual threshold, and with many statistics correct
+p-value; |z| > 3 is the usual threshold, and with many statistics, correct
 for the number of tests. Sign: positive when pop1-pop2 differences
 correlate with pop3-pop4 differences (pop2 closer to pop4, or pop1 to pop3).
 
@@ -66,8 +66,8 @@ correlate with pop3-pop4 differences (pop2 closer to pop4, or pop1 to pop3).
 - From genotypes each statistic uses the SNPs with data in its own four
   populations (as admixtools2 qpdstat on genotypes); from `--f2-dir` all use
   extract-f2's SNP set, and `n` is not reported.
-- D needs genotypes; admixtools2 silently returns f4 when given f2 blocks
-  and asked for D, popmix stops with an error
+- D needs genotypes: given f2 blocks and asked for D, admixtools2
+  silently returns f4, while popmix stops with an error
   ([interface differences](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#interface-differences)).
 - A statistic that cannot be estimated reports NaN and `n` 0, where
   admixtools2 returns NA everywhere.

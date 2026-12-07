@@ -176,7 +176,9 @@ pub fn admixture_py(
             if order.len() != k {
                 return Err(popmix_core::PopmixError::DimensionMismatch {
                     context: "supervised ADMIXTURE".to_string(),
-                    expected: format!("{k} reference populations, one per K"),
+                    expected: format!(
+                        "{k} reference populations with samples, one per cluster (k)"
+                    ),
                     actual: order.len().to_string(),
                 });
             }

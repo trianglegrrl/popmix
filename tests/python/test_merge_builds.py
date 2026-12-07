@@ -46,7 +46,7 @@ def builds(tmp_path: Path, same_build: bool) -> tuple[str, str]:
 
 def test_merging_another_build_is_refused(tmp_path):
     a, b = builds(tmp_path, same_build=False)
-    with pytest.raises(ValueError, match=r"file A and file B disagree on the alleles of \d+ of the 300 SNPs at "
+    with pytest.raises(ValueError, match=r"file A and file B disagree on the alleles of \d+ of the 300 comparable SNPs at "
                                          r"positions they share \(\d+%\).*different genome builds"):
         pm.merge(a, b, str(tmp_path / "m"), "eigenstrat")
 

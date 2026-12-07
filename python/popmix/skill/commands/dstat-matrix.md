@@ -34,7 +34,7 @@ popmix dstat-matrix --populations X1,X2,... (--pop3 C --pop4 D | --pop1 A --pop2
 
 ## Inputs and outputs
 
-An antisymmetric matrix: entry (X, Y) is the statistic with X in the first
+A matrix: entry (X, Y) is the statistic with X in the first
 free position and Y in the second; (Y, X) is its negative (for `est` and
 `z`; `se` and `p` are symmetric); the diagonal is empty (NaN).
 
@@ -62,7 +62,7 @@ Row X, column Y with fixed (pop3, pop4): D(X, Y; pop3, pop4) > 0 when X is
 closer to pop3 than Y is, or Y closer to pop4 (here French, with pop4
 French, gives negative entries in its row). With fixed (pop1, pop2):
 D(pop1, pop2; X, Y) > 0 when pop1 is closer to X, or pop2 to Y. Swapping
-the fixed pair flips every entry; |z| > 3 is the usual threshold.
+the fixed pair flips every entry. |z| > 3 is the usual threshold.
 
 ## Caveats
 

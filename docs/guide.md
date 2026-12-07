@@ -6,7 +6,7 @@ with real output. The README has the short version; `popmix <command>
 
 ## From a VCF to an admixture model
 
-Here's a complete workflow from raw VCF files to population genetics analysis:
+A complete workflow, from raw VCF files to population genetics analysis:
 
 ```bash
 # Step 1: Convert VCF to PLINK format (native VCF support!)
@@ -26,7 +26,7 @@ popmix merge \
 popmix populations merged_dataset
 popmix populations merged_dataset --filter "French*"
 
-# Step 4: Extract F2 blocks for the populations you need
+# Step 4: Extract f2 blocks for the populations you need
 popmix extract-f2 \
   -i merged_dataset \
   -o f2_blocks/ \
@@ -46,7 +46,7 @@ popmix dates \
   --sources French,Han
 ```
 
-You can also work directly with VCF files for quick analyses:
+For quick analyses, work with VCF files directly:
 
 ```bash
 # View VCF info directly
@@ -62,13 +62,15 @@ popmix merge \
 
 ## Input File Formats
 
-Popmix reads 7 genotype file formats. Most formats use a **prefix** convention where related files share a common path prefix. VCF files use a full path (with extension).
+Popmix reads 7 genotype file formats. Most formats name a dataset by its **prefix**, the path its files share. A VCF takes its full path, extension included.
 
 ### VCF (Variant Call Format)
 
-Standard format from variant callers: plain text (`.vcf`), or compressed (`.vcf.gz`, `.vcf.bgz`; BGZF is decompressed on several threads). A `.vcf.gz` that popmix writes is BGZF, compressed on several threads, so `bcftools index` and `tabix` take it. BCF is not read: convert it with `bcftools view -Oz -o out.vcf.gz in.bcf`. A sites-only VCF (no sample columns) holds no genotypes and is refused.
+Standard format from variant callers: plain text (`.vcf`), or compressed (`.vcf.gz`, `.vcf.bgz`; BGZF is decompressed on several threads). A `.vcf.gz` that popmix writes is BGZF, compressed on several threads, so `bcftools index` and `tabix` take it. Popmix does not read BCF: convert it with `bcftools view -Oz -o out.vcf.gz in.bcf`. It refuses a sites-only VCF (no sample columns), which holds no genotypes.
 
-Only biallelic SNPs are read; indels, multiallelic sites and symbolic alleles are skipped, with a warning that counts them. A gVCF (GATK, DeepVariant) is read too: a variant site such as `A G,<*>` is the SNP A/G, a call of the `<*>` or `<NON_REF>` placeholder is no call, and reference blocks are skipped and counted on their own. A sample named with a space (`John Doe`), which a VCF can hold, cannot be written to a .fam, .ind or .ped, whose columns split on whitespace: convertf refuses it, and `bcftools reheader -s` renames it. A sample file names each sample once (by ID in a .ind or VCF header, by family and ID in a .fam or PED); one listed twice would be counted twice and is refused. Sample files (.fam, .ind) must be UTF-8; one in Latin-1 is refused at its first bad line (convert it with `iconv -f latin1 -t utf-8`).
+Popmix reads only biallelic SNPs; it skips indels, multiallelic sites and symbolic alleles, and a warning counts them. It reads a gVCF (GATK, DeepVariant) too: a variant site such as `A G,<*>` is the SNP A/G, a call of the `<*>` or `<NON_REF>` placeholder is no call, and reference blocks are skipped and counted separately.
+
+A VCF can hold a sample named with a space (`John Doe`), but a .fam, .ind or .ped cannot, since their columns split on whitespace: convertf refuses it, and `bcftools reheader -s` renames it. A sample file names each sample once (by ID in a .ind or VCF header, by family and ID in a .fam or PED); popmix refuses a sample listed twice, which it would count twice. Sample files (.fam, .ind) must be UTF-8; popmix refuses one in Latin-1 at its first bad line (convert it with `iconv -f latin1 -t utf-8`).
 
 ```bash
 # VCF uses full path (with extension)
@@ -76,7 +78,7 @@ popmix info my_data.vcf.gz
 popmix convertf -i my_data.vcf -o my_data_plink -of plink
 ```
 
-Note: VCF files don't include population information - each sample's population is set to its sample ID by default. You'll typically merge with a reference panel that has population labels.
+Note: VCF files carry no population labels, so each sample's population defaults to its sample ID. You'll usually merge with a reference panel that has population labels.
 
 ### EIGENSTRAT (text)
 
@@ -99,13 +101,13 @@ Sample2  F  Yoruba
 
 ### PACKEDANCESTRYMAP (binary)
 
-Binary version of EIGENSTRAT. Same `.snp` and `.ind` files, but `.geno` is packed binary with "GENO" header.
+Binary EIGENSTRAT: the same `.snp` and `.ind` files, with a packed binary `.geno` that opens with a "GENO" header.
 
 ### TGENO (binary, by sample)
 
-The packed genotypes of PACKEDANCESTRYMAP stored sample by sample, so that
-reading a few samples reads only their records: the format of the AADR from
-v66 on (`.geno` with a "TGENO" header, `.snp`, `.ind`).
+PACKEDANCESTRYMAP's packed genotypes stored sample by sample, so reading a
+few samples reads only their records. The AADR uses it from v66 on (`.geno`
+with a "TGENO" header, `.snp`, `.ind`).
 
 ### PLINK / PACKEDPED (binary)
 
@@ -139,10 +141,11 @@ rs5678  Sample1  -1
 
 Popmix auto-detects the format from file extensions:
 - `.vcf`, `.vcf.gz` or `.vcf.bgz` → VCF (give its full path; a bare prefix
-  finds it only when no PLINK, PED or EIGENSTRAT file shares that prefix)
+  finds it only when no PLINK, PED, ANCESTRYMAP or `.geno` file shares that prefix)
 - `.bed` present → PLINK
 - `.ped` present → PED
 - `.ancestrymapgeno` present → ANCESTRYMAP
+- `.geno` with "TGENO" header → TGENO
 - `.geno` with "GENO" header → PACKEDANCESTRYMAP
 - `.geno` text → EIGENSTRAT
 
@@ -151,36 +154,39 @@ Popmix auto-detects the format from file extensions:
 | Command | What |
 |---------|------|
 | `admixture` | Ancestry proportions with K ancestral populations, as ADMIXTURE. |
+| `calibrate-f4` | How often f4(pop1, pop2; pop3, pop4) is significantly non-zero over simulated REPLICATES. |
+| `calibrate-qpadm` | How often one qpAdm model is rejected over simulated REPLICATES. |
 | `convertf` | Convert between genotype file formats. |
-| `dates` | Estimate admixture date using DATES algorithm. |
+| `dates` | Estimate the date of admixture with DATES. |
 | `dstat-matrix` | Matrix of D- (or f4-) statistics for every pair X, Y of populations. |
-| `extract-f2` | Extract F2 blocks from genotype data, as admixtools2's extract_f2(). |
-| `f2` | Compute f2 statistic between two populations. |
-| `f3` | Compute f3 statistic (admixture test). |
+| `extract-f2` | Extract f2 blocks from genotype data, as admixtools2's extract_f2(). |
+| `f2` | Compute the f2 statistic between two populations. |
+| `f3` | Compute the f3 statistic (admixture test). |
 | `f4` | Compute the f4 statistic f4(pop1, pop2; pop3, pop4). |
 | `find-graphs` | Search for the admixture graphs that best fit the data. |
 | `info` | Show dataset information. |
-| `install-skill` | Install the popmix agent skill for Claude Code. |
+| `install-skill` | Install the popmix agent skill (SKILL.md and one file per command) for Claude Code. |
 | `kinship` | Kinship for every pair of samples: KING-robust or READ-style. |
 | `merge` | Merge two genotype datasets. |
 | `outgroup-f3` | Matrix of outgroup f3(outgroup; A, B) for every pair of populations. |
 | `pca` | Principal component analysis as EIGENSOFT smartpca, with projection. |
 | `populations` | List all populations in a dataset with sample counts. |
 | `qp3pop` | f3-statistics f3(pop1; pop2, pop3) for many combinations, as admixtools2 qp3pop. |
-| `qpadm` | Estimate admixture weights using qpAdm. |
+| `qpadm` | Estimate admixture weights with qpAdm. |
+| `qpadm-rotate` | Fit every qpAdm model of a rotation (admixtools2 qpadm_rotate). |
 | `qpdstat` | f4- or D-statistics f(pop1, pop2; pop3, pop4) for many combinations, as admixtools2 qpdstat. |
 | `qpgraph` | Fit an admixture graph, as admixtools2 qpgraph does. |
-| `qpwave` | Test admixture wave count using qpWave. |
+| `qpwave` | Count streams of ancestry with qpWave. |
 | `rolloff` | ROLLOFF: date admixture from the decay of weighted LD correlation (ADMIXTOOLS). |
+| `samples` | Each sample's coverage: SNPs called, heterozygosity and ploidy. |
 | `sfs` | Site-frequency spectrum, as dadi (projected) or admixtools2 joint_sfs(). |
 
-Every command documents its options under `popmix <command> --help`;
-the sections below walk through the most used ones. Their outputs are real
-runs on `aadr_v66p1`, the 27 populations of AADR v66.p1 the tests use,
-labelled by data type (`French.DG`; built by
-`tests/golden/aadr/build_aadr_v66p1.py`), and
+`popmix <command> --help` documents every option; the sections below cover
+the most used commands. Their outputs are real runs on `aadr_v66p1`: the 27
+populations of AADR v66.p1 that the tests use, labelled by data type
+(`French.DG`) and built by `tests/golden/aadr/build_aadr_v66p1.py`.
 `tests/golden/test_readme_examples.py` checks that each command still
-prints them (in this guide and in the README).
+prints the output shown here and in the README.
 
 ### `popmix info`
 
@@ -251,7 +257,7 @@ French.DG                                    31
 
 ### `popmix merge`
 
-Merge two genotype datasets. Keeps only SNPs present in both files. Here
+Merge two genotype datasets, keeping only the SNPs present in both. Here
 on two small EIGENSTRAT files (`tests/fixtures/merge_a` and `merge_b`):
 
 ```bash
@@ -276,13 +282,11 @@ Merge complete:
 Output files written to merged
 ```
 
-When alleles had to be swapped, complemented or left out, the summary
-counts those SNPs too.
-
-Alleles are reconciled as AdmixTools `mergeit` does: swapped alleles are
-recoded, a SNP reported on the other strand is complemented, the unknown
-allele of a monomorphic SNP (PLINK `0`, EIGENSTRAT `X`) is filled in, and
-A/T, C/G and third-allele SNPs are left out and counted.
+Popmix reconciles alleles as AdmixTools `mergeit` does: it recodes swapped
+alleles, complements a SNP reported on the other strand, fills in the
+unknown allele of a monomorphic SNP (PLINK `0`, EIGENSTRAT `X`), and leaves
+out A/T, C/G and third-allele SNPs. When it swaps, complements or leaves
+out alleles, the summary counts those SNPs too.
 
 SNPs are paired by chromosome and position, so both files must be on one
 genome build. Files on different builds (GRCh37 and GRCh38) pair unrelated
@@ -295,7 +299,7 @@ again.
 
 ### `popmix extract-f2`
 
-Extract F2 blocks for downstream analyses. This is the recommended first step for large datasets.
+Extract f2 blocks for downstream analyses: the recommended first step for large datasets.
 
 ```bash
 popmix extract-f2 \
@@ -310,7 +314,7 @@ popmix extract-f2 \
 |--------|---------|-------------|
 | `--input`, `-i` | required | Input genotype prefix |
 | `--output`, `-o` | required | Output directory |
-| `--populations` | all | Comma-separated population list |
+| `--populations` | all but `Ignore` | Comma-separated population list |
 | `--block-size` | 0.05 | Block size in Morgans |
 | `--auto-only` | true | Use only autosomal SNPs |
 
@@ -358,7 +362,7 @@ French.DG	Yoruba.DG	0.054374	0.000393	138.427	0	1046394
 
 ### `popmix f3`
 
-Compute f3 statistic (admixture test). A **negative f3** indicates the target is admixed.
+Compute the f3 statistic (admixture test). A **negative f3** indicates the target is admixed.
 
 ```bash
 popmix f3 -i aadr_v66p1 --target French.DG --source1 Russia_Samara_EBA_Yamnaya.AG --source2 Germany_HalberstadtSonntagsfeld_EN_LBK.AG
@@ -371,7 +375,7 @@ f3(French.DG; Russia_Samara_EBA_Yamnaya.AG, Germany_HalberstadtSonntagsfeld_EN_L
   Std Error: 0.000096
   Z-score: -16.064  (p = 4.53e-58)
   N blocks: 713
-  => Significant admixture signal
+  => Significant admixture signal (z < -3)
 ```
 
 ### `popmix f4`
@@ -390,7 +394,7 @@ f4(Mbuti.DG, French.DG; Russia_Samara_EBA_Yamnaya.AG, Germany_HalberstadtSonntag
   Std Error: 0.000188
   Z-score: 6.361  (p = 2e-10)
   N blocks: 713
-  => Significant deviation from tree-like evolution
+  => |z| > 3: rejects the tree ((Mbuti.DG, French.DG), (Russia_Samara_EBA_Yamnaya.AG, Germany_HalberstadtSonntagsfeld_EN_LBK.AG))
 ```
 
 ### `popmix qpadm`
@@ -434,16 +438,18 @@ Models (popdrop; pattern 1 = source left out):
 ```
 
 Two sources are not enough here: present-day French also carry
-hunter-gatherer ancestry the model leaves out. A model that is not rejected
-is never called a good fit: the verdict weighs p (`--alpha`), whether every
-weight is in [0, 1], weights within 2 SE of 0, and simpler models in the
-popdrop table that also fit (`QpAdmResult.assess()` in Python). `z` is each
-weight over its SE; the rank tests are admixtools2's rankdrop, and
-`--output-prefix` also writes every table as TSV and JSON at full precision.
-The popdrop table fits every
-subset of the sources (admixtools2's `popdrop`); `--compat
-admixtools2-2.0.10` reproduces admixtools2's nested path (`best`), which
-compares siblings rather than nested models (DEVIATIONS.md).
+hunter-gatherer ancestry that the model leaves out. Popmix never calls a
+model that is not rejected a good fit: its verdict weighs p (`--alpha`),
+whether every weight is in [0, 1], weights within 2 SE of 0, and simpler
+models in the popdrop table that also fit (`QpAdmResult.assess()` in
+Python).
+
+`z` is each weight over its SE. The rank tests are admixtools2's rankdrop,
+and the popdrop table fits every subset of the sources (admixtools2's
+`popdrop`); `--compat admixtools2-2.0.10` reproduces admixtools2's nested
+path (`best`), which compares siblings rather than nested models
+(DEVIATIONS.md). `--output-prefix` also writes every table as TSV and JSON
+at full precision.
 
 ### `popmix qpwave`
 
@@ -474,7 +480,7 @@ Estimated rank: 1 (the lowest rank not rejected)
 
 ### `popmix dates`
 
-Estimate admixture timing using LD decay.
+Estimate admixture timing from LD decay.
 
 ```bash
 popmix dates \
@@ -514,11 +520,13 @@ LD Decay (first 10 bins):
      1.0    583285720  +0.001617
 ```
 
-`--qbin 10` bins SNPs on an FFT mesh, much faster on data this size and
-slightly approximate; the default, 0, visits every SNP pair. DATES counts
-generations before the admixed samples lived: for ancient samples give
-`--sample-age` (years BP, with `--sample-age-se`), and the uncertainty of
-the generation time as `--generation-time-se`; both enter the date's SE.
+`--qbin 10` bins SNPs on an FFT mesh: much faster on data this size, and
+slightly approximate. The default, 0, visits every SNP pair.
+
+DATES counts generations back from when the admixed samples lived. For
+ancient samples, give `--sample-age` (years BP, with `--sample-age-se`) and
+the generation time's uncertainty as `--generation-time-se`; both enter the
+date's SE.
 
 ### `popmix convertf`
 
@@ -537,13 +545,13 @@ popmix convertf -i data -o data_plink -if eigenstrat -of plink
 
 **Input formats:** `vcf`, `ancestrymap`, `eigenstrat`, `packedancestrymap`, `tgeno`, `plink`/`packedped`, `ped`
 
-**Output formats:** `ancestrymap`, `eigenstrat`, `packedancestrymap`, `tgeno`, `plink`/`packedped`, `ped` (VCF output not supported)
+**Output formats:** `vcf`, `ancestrymap`, `eigenstrat`, `packedancestrymap`, `tgeno`, `plink`/`packedped`, `ped`
 
 Any input format converts to any output format.
 
 ## Helpful Error Messages
 
-Popmix provides helpful error messages with fuzzy suggestions when population names are wrong:
+When a population name is wrong, the error suggests the closest matches:
 
 ```bash
 popmix f2 -i aadr_v66p1 --pop1 French --pop2 Yoruba.DG
@@ -696,9 +704,9 @@ print(f"Format: {fmt}")  # "PACKEDPED"
 
 ### Errors
 
-Every error popmix raises is a `popmix.PopmixError`, and also the built-in
-exception the same failure would be in plain Python, so `except ValueError`
-keeps working:
+Every error popmix raises is a `popmix.PopmixError` and also the built-in
+exception plain Python would raise for the same failure, so
+`except ValueError` keeps working:
 
 | Exception | Also a | Raised for |
 |---|---|---|
@@ -717,9 +725,10 @@ except pm.PopulationNotFoundError as e:
     print(pm.suggest_populations("data/aadr", "Frnech"))  # [('French', 28), ...]
 ```
 
-What popmix warns about (VCF records it left out, and later results that
-need care) is a `popmix.PopmixWarning`, a `UserWarning`; the command line
-prints each as one `Warning: ...` line on stderr. To stop on one instead:
+Each popmix warning (VCF records left out, too few jackknife blocks, an f2
+extraction that keeps few SNPs, a DATES or ROLLOFF fit that gives no date)
+is a `popmix.PopmixWarning`, a `UserWarning`; the command line prints each
+as one `Warning: ...` line on stderr. To stop on a warning instead:
 
 ```python
 import warnings
@@ -753,8 +762,8 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
   of popdrop that also fit), and qpWave's rank is a lower bound on the
   streams of ancestry, never proof of a clade.
 - **Projected samples shrink toward the origin.** In a PCA, samples
-  projected onto the axes sit closer to the centre than PCA samples of the
-  same population, on later components by half or more. Compare projected
+  projected onto the axes sit closer to the centre than samples of the same
+  population that built the axes, by half or more on later components. Compare projected
   ancient samples with reference samples projected too (`pca --holdout`).
 - **One date is not one pulse.** DATES and ROLLOFF fit one exponential;
   their two-pulse check says when two fit better, but admixture over a
@@ -762,11 +771,11 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 - **A fit is not always a date.** When ancestry LD rises with distance, or
   the best DATES or ROLLOFF fit is at the edge of the decays searched, the
   curve determines no date; popmix warns that the number it reports is not
-  one. So it does when the fitted decay explains the curve no better than a
-  constant (an F test, p above 0.05): the curve is noise, and the decay
+  one. It also warns when the fitted decay explains the curve no better than
+  a constant (an F test, p above 0.05): the curve is noise, and the decay
   fits a few of its bins. A target that is not admixed from those sources
   gives such curves.
-  Both warn when a chromosome left out gives such a curve, since the
+  Both also warn when leaving out a chromosome gives such a curve, since the
   jackknife is built from those fits. DATES also warns when bins of the fit
   have no SNP pair (a curve too sparse to date), and ROLLOFF with
   `chithresh` above 0 needs `minparentcount` (10) samples in each
@@ -774,26 +783,26 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 - **Low-coverage samples.** Pseudo-haploid samples count one allele per
   SNP; project them in a PCA rather than build the axes from them, and use
   `kinship --method read` rather than KING-robust. `popmix samples` lists
-  each sample's calls. A few such samples may share no SNP at all: with
-  `maxmiss` 0 (the default) f2 extraction then stops, and `maxmiss` 1 (any
-  SNP with data for a pair) keeps them. Short of that, many sparse
+  each sample's calls. A few such samples may share no SNP at all: f2
+  extraction then stops with `maxmiss` 0 (the default), and `maxmiss` 1
+  (any SNP with data for a pair) keeps them. Short of that, many sparse
   populations leave few SNPs: f2 blocks of AADR's 497 groups of 10 or more
   samples keep 240 of its 1,150,639 autosomal SNPs, and popmix warns when
   blocks keep less than 10% of the SNPs read. Extract each model's
-  populations on their own, or raise `maxmiss`. A PCA asks for fewer components
-  than it has samples (popmix warns of a component with eigenvalue 0), and
-  ADMIXTURE refuses a sample with no genotype at the SNPs used; on a few
-  sparse samples its likelihood has many local maxima, so run several
-  seeds and keep the highest log-likelihood.
+  populations on their own, or raise `maxmiss`. Ask a PCA for fewer
+  components than it has samples (popmix warns of a component with
+  eigenvalue 0). ADMIXTURE refuses a sample with no genotype at the SNPs
+  used, and on a few sparse samples its likelihood has many local maxima:
+  run several seeds and keep the highest log-likelihood.
 - **Reference tools' behaviours.** Where popmix corrects a reference
   tool's bug, `--compat` reproduces it; [DEVIATIONS.md](../DEVIATIONS.md)
   lists every difference.
 
 ## Performance Tips
 
-1. **Use PACKEDANCESTRYMAP, PLINK .bed, EIGENSTRAT or TGENO input**: all
-   four are read in place, a part at a time, and only for the populations
-   asked for. A VCF is decompressed and parsed on every run, and held
+1. **Use PACKEDANCESTRYMAP, PLINK .bed, EIGENSTRAT or TGENO input**: popmix
+   reads all four in place, a part at a time, and only for the populations
+   asked for. It decompresses and parses a VCF on every run and holds it
    whole in memory (packed, 2 bits a genotype: the genome-wide 1000
    Genomes 30x calls, 3,202 samples x 61.6M SNPs, take 59 GB to convert;
    plan for samples x SNPs / 4 bytes), so convert a large VCF once:
@@ -805,7 +814,7 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 2. **Name only the populations you need**: f2 blocks hold every pair of the
    populations given, so their size grows with the square of their number.
 
-3. **Threads** help every analysis, best at about 4 on a laptop: on a
+3. **Threads** help every analysis, best at about 4 on a laptop; on a
    machine with few performance cores, 16 threads can be slower than 4:
    ```bash
    popmix --threads 4 pca ...
@@ -819,8 +828,8 @@ Bad input gives a one-line `Error: ...` and exit code 1; `popmix --debug
 
 ## More analyses
 
-Beyond the walkthroughs above, the Python API and CLI cover (each with
-`--help` / docstrings):
+The Python API and CLI also cover these analyses, each documented in
+`--help` or its docstring:
 
 | Command / function | What |
 |--------------------|------|

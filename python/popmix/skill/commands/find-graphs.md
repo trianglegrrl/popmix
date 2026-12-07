@@ -1,8 +1,8 @@
 # popmix find-graphs
 
-Search for the admixture graphs with given leaves and number of admixture
-nodes that best fit the data; each candidate is fitted as
-[qpgraph](qpgraph.md) fits it and ranked by score.
+Search for the admixture graphs, with given leaves and number of admixture
+nodes, that best fit the data; popmix fits each candidate as
+[qpgraph](qpgraph.md) does and ranks it by score.
 
 ## Synopsis
 
@@ -26,7 +26,7 @@ popmix find-graphs --populations A,B,... (--input PREFIX | --f2-dir DIR) [--nadm
 | `--output-graph` | path (file) | none | Write the best graph here, as `popmix qpgraph --graph` reads it (with its score in a `#` comment). |
 | `--numstart` | integer (at least 1) | 10 | Random starts for each graph's admixture weights. |
 | `--seed` | integer | 1 | Seed for the random starts. |
-| `--out-of-sample` / `--no-out-of-sample` | flag | `--out-of-sample` | Also report each graph shown out of sample (fitted on alternate jackknife blocks, scored on the others; two more fits per graph). |
+| `--out-of-sample` / `--no-out-of-sample` | flag | `--out-of-sample` | Also report the out-of-sample score of each graph shown (fitted on alternate jackknife blocks, scored on the others; two more fits per graph). |
 | `--input`, `-i` | text (path) | none | Genotype prefix. f2 blocks are extracted for exactly this command's populations, on the SNPs with data in all of them (with `--maxmiss 0`). Give this or `--f2-dir`. |
 | `--f2-dir` | path (directory) | none | Read f2 blocks saved by [extract-f2](extract-f2.md) instead of genotypes; every population must be in them. The SNP set is the one extract-f2 chose. |
 | `--block-size` | number | 0.05 | With `--input`: jackknife block length in Morgans. |
@@ -37,7 +37,7 @@ popmix find-graphs --populations A,B,... (--input PREFIX | --f2-dir DIR) [--nadm
 | `--transitions-only` | flag | off | With `--input`: use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | With `--input`: drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | With `--input`: drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | With `--input`: never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | With `--input`: use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | With `--input`: never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
@@ -71,8 +71,8 @@ popmix find-graphs -i aadr_v66p1 \
 
 ## Reading the result
 
-Lower score is better. Several graphs within a few score units fit about
-equally well; do not over-read the top one: the best of many fits is
+A lower score is better. Graphs within a few score units of each other fit
+about equally well. Do not over-read the top one: the best of many fits is
 optimistic. The out-of-sample score of each graph shown (fitted on
 alternate jackknife blocks, scored on the others) is a fairer comparison,
 as is the penalized score across numbers of admixtures (`popmix qpgraph`). Compare graphs with resampling

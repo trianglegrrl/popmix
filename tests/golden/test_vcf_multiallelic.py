@@ -37,6 +37,6 @@ def test_convertf_writes_what_plink2_and_convertf_write(tmp_path):
 
 
 def test_reading_says_what_was_skipped():
-    with pytest.warns(UserWarning, match=r"skipped 4 records .*\(1 multiallelic, 3 indels or symbolic"):
+    with pytest.warns(UserWarning, match=r"skipped 4 records .*\(1 multiallelic, 3 indels or other non-ACGT alleles"):
         geno = pm.read_genotypes(str(VCF))
     assert geno.n_snps == 3

@@ -39,10 +39,11 @@ from ._population_checks import validate_populations
 @click.option("--input", "-i", "input_prefix", required=True, help="Input genotype file prefix")
 @click.option("--output", "-o", "output_dir", required=True, help="Output directory for F2 blocks")
 @click.option("--snp-range", callback=parse_snp_range,
-              help="Only SNPs start:end, by index (computed outside admixtools2's extract_f2 pipeline; not with --maxmiss or --pseudohaploid)")
+              help="Use only SNPs start:end (0-based, end excluded), read into memory outside admixtools2's "
+                   "extract_f2 pipeline; not with --maxmiss, --pseudohaploid, SNP filters or sample selection")
 @click.option("--block-size", type=float, default=0.05, help="Block size in Morgans (default: 0.05)")
 @click.option("--populations", callback=parse_population_list,
-              help="Comma-separated list of populations to include (default: all but Ignore)")
+              help="Comma-separated populations to include (default: all but Ignore)")
 @click.option("--maxmiss", type=click.FloatRange(0, 1), default=0.0,
               help="Drop SNPs missing in more than this fraction of populations (default: 0)")
 @click.option("--auto-only/--all-chromosomes", default=True, help="Use only autosomal SNPs (default: auto-only)")
@@ -51,10 +52,11 @@ from ._population_checks import validate_populations
 @with_options(sample_selection_options)
 def extract_f2(input_prefix: str, output_dir: str, snp_range: tuple[int, int] | None,
                block_size: float, populations: list, maxmiss: float, auto_only: bool):
-    """Extract F2 blocks from genotype data, as admixtools2's extract_f2().
+    """Extract f2 blocks from genotype data, as admixtools2's extract_f2().
 
-    Computes pairwise F2 statistics for all population pairs and saves them
-    for use in downstream analyses (f3, f4, qpAdm, etc. with --f2-dir).
+    Computes f2 for every pair of populations in each jackknife block and
+    saves the blocks for other commands (f3, f4, qpadm and more) to read
+    with --f2-dir.
     """
     try:
         if not snp_range:
@@ -127,16 +129,16 @@ def extract_f2(input_prefix: str, output_dir: str, snp_range: tuple[int, int] | 
               help="Output format")
 def f2(pop1: str, pop2: str, input_prefix: str | None, f2_dir: str | None, block_size: float,
        maxmiss: float, all_chromosomes: bool, output_format: str):
-    """Compute f2 statistic between two populations.
+    """Compute the f2 statistic between two populations.
 
-    f2(A, B) measures genetic drift between populations A and B.
+    f2(A, B) measures the genetic drift that separates A and B.
     """
     try:
         f2_blocks = load_f2_blocks(input_prefix, f2_dir, [pop1, pop2], block_size, maxmiss, all_chromosomes)
 
         result = f2_blocks.f2(pop1, pop2)
         if result is None:
-            click.echo(f"Error: Could not compute f2({pop1}, {pop2})", err=True)
+            click.echo(f"Error: no block has data for f2({pop1}, {pop2})", err=True)
             sys.exit(1)
 
         if output_format == "json":
@@ -234,7 +236,8 @@ def outgroup_f3(outgroup: str, populations: list, value: str, order: str, heatma
                 all_chromosomes: bool, output_format: str, output: str | None):
     """Matrix of outgroup f3(outgroup; A, B) for every pair of populations.
 
-    Higher values mean more shared drift. With --heatmap, also a heatmap.
+    Higher values mean more shared drift. With --heatmap, also draws a
+    heatmap.
     """
     try:
         data = stat_source(input_prefix, f2_dir, [outgroup] + populations)
@@ -252,10 +255,10 @@ def outgroup_f3(outgroup: str, populations: list, value: str, order: str, heatma
 @click.option("--populations", required=True, callback=parse_population_list,
               help="Comma-separated populations X, Y: the matrix rows and columns")
 @click.option("--pop1", default=None, help="Fixed pop1: entries are D(pop1, pop2; X, Y)")
-@click.option("--pop2", default=None, help="Fixed pop2")
+@click.option("--pop2", default=None, help="Fixed pop2, with --pop1")
 @click.option("--pop3", default=None, help="Fixed pop3: entries are D(X, Y; pop3, pop4)")
-@click.option("--pop4", default=None, help="Fixed pop4")
-@click.option("--f4-mode", is_flag=True, default=False, help="f4 instead of D")
+@click.option("--pop4", default=None, help="Fixed pop4, with --pop3")
+@click.option("--f4-mode", is_flag=True, default=False, help="f4 instead of D (required with --f2-dir)")
 @with_options(matrix_options)
 @stat_source_options
 @with_options(scan_output_options)
@@ -266,7 +269,8 @@ def dstat_matrix(populations: list, pop1: str | None, pop2: str | None, pop3: st
     """Matrix of D- (or f4-) statistics for every pair X, Y of populations.
 
     Give --pop3 and --pop4 for D(X, Y; pop3, pop4), or --pop1 and --pop2 for
-    D(pop1, pop2; X, Y). The matrix is antisymmetric.
+    D(pop1, pop2; X, Y). Swapping X and Y negates est and z, so their
+    matrices are antisymmetric; se and p matrices are symmetric.
     """
     try:
         fixed = [p for p in (pop1, pop2, pop3, pop4) if p]
@@ -293,17 +297,18 @@ def dstat_matrix(populations: list, pop1: str | None, pop2: str | None, pop3: st
               help="Output format")
 def f3(target: str, source1: str, source2: str, input_prefix: str | None, f2_dir: str | None,
        block_size: float, maxmiss: float, all_chromosomes: bool, output_format: str):
-    """Compute f3 statistic (admixture test).
+    """Compute the f3 statistic (admixture test).
 
-    f3(A; B, C) tests whether A is admixed between B and C.
-    A negative value indicates admixture.
+    A significantly negative f3(A; B, C) shows that A is admixed between
+    populations related to B and C; a positive value does not rule
+    admixture out.
     """
     try:
         f2_blocks = load_f2_blocks(input_prefix, f2_dir, [target, source1, source2], block_size, maxmiss, all_chromosomes)
 
         result = f2_blocks.f3(target, source1, source2)
         if result is None:
-            click.echo(f"Error: Could not compute f3({target}; {source1}, {source2})", err=True)
+            click.echo(f"Error: no block has data for f3({target}; {source1}, {source2})", err=True)
             sys.exit(1)
 
         if output_format == "json":
@@ -318,7 +323,7 @@ def f3(target: str, source1: str, source2: str, input_prefix: str | None, f2_dir
             click.echo(f"  Z-score: {result['z']:.3f}  (p = {result['p']:.3g})")
             click.echo(f"  N blocks: {result['n_blocks']}")
             if result['est'] < 0 and result['z'] < -3:
-                click.echo("  => Significant admixture signal")
+                click.echo("  => Significant admixture signal (z < -3)")
 
     except EXPECTED_ERRORS as e:
         fail(e)
@@ -339,14 +344,14 @@ def f4(pop1: str, pop2: str, pop3: str, pop4: str, input_prefix: str | None, f2_
     f4(A, B; C, D) is nonzero when the A-B and C-D branches share drift,
     as gene flow between them makes them do; its sign tells which way.
     This prints f4 itself: for the D-statistic (ABBA-BABA), its
-    normalised form, use qpdstat --d-mode.
+    normalized form, use qpdstat --d-mode.
     """
     try:
         f2_blocks = load_f2_blocks(input_prefix, f2_dir, [pop1, pop2, pop3, pop4], block_size, maxmiss, all_chromosomes)
 
         result = f2_blocks.f4(pop1, pop2, pop3, pop4)
         if result is None:
-            click.echo(f"Error: Could not compute f4({pop1}, {pop2}; {pop3}, {pop4})", err=True)
+            click.echo(f"Error: no block has data for f4({pop1}, {pop2}; {pop3}, {pop4})", err=True)
             sys.exit(1)
 
         if output_format == "json":
@@ -361,7 +366,7 @@ def f4(pop1: str, pop2: str, pop3: str, pop4: str, input_prefix: str | None, f2_
             click.echo(f"  Z-score: {result['z']:.3f}  (p = {result['p']:.3g})")
             click.echo(f"  N blocks: {result['n_blocks']}")
             if abs(result['z']) > 3:
-                click.echo("  => Significant deviation from tree-like evolution")
+                click.echo(f"  => |z| > 3: rejects the tree (({pop1}, {pop2}), ({pop3}, {pop4}))")
 
     except EXPECTED_ERRORS as e:
         fail(e)

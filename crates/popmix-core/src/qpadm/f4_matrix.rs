@@ -154,8 +154,7 @@ impl F4Matrix {
                     }
                     _ => {
                         return Err(crate::PopmixError::data(format!(
-                            "Missing block data for f4(
-{pop_a}, {pop_b}; {pop_c}, {pop_d})"
+                            "Missing block data for f4({pop_a}, {pop_b}; {pop_c}, {pop_d})"
                         )));
                     }
                 }

@@ -1,9 +1,9 @@
 # popmix rolloff
 
-ROLLOFF (ADMIXTOOLS 7.0.2): date admixture from the decay with genetic
-distance of the correlation between the admixed population's LD and the
-two references' allele-frequency differences (Moorjani et al. 2011).
-[dates](dates.md) is its successor and is preferred for new work; ROLLOFF
+ROLLOFF (ADMIXTOOLS 7.0.2): date admixture from how the correlation
+between the admixed population's LD and the two references'
+allele-frequency differences decays with genetic distance (Moorjani et al.
+2011). Prefer its successor, [dates](dates.md), for new work; ROLLOFF
 needs several admixed samples.
 
 ## Synopsis
@@ -32,7 +32,7 @@ popmix rolloff --input PREFIX --admixed T --sources A,B [--binsize M] [--maxdis 
 
 ## Inputs and outputs
 
-Prints one line:
+Prints the decay on one line, then the two-pulse check (see below):
 
 ```text
 decay 156.328 generations; jackknife 166.804 +/- 20.827 (3 chromosomes, 1704 SNPs)
@@ -57,27 +57,28 @@ popmix rolloff -i aadr_v66p1 --admixed ASW.DG --sources CEU.DG,YRI.DG -o asw
 ## Reading the result
 
 The two-pulse check fits A₁·e^(−n₁·d) + A₂·e^(−n₂·d) + K to the same
-bins, with jackknife SEs over chromosomes (JSON `pulse_check`; Python
+bins, with jackknife SEs over chromosomes (printed after the decay; Python
 `pulse_check`, a `PulseCheck`). Two pulses are reported only when both
 amplitudes and n₂ − n₁ are more than 2 SE from zero: then the single date
 averages admixture at different times. Otherwise one pulse is not
 rejected, which does not show a single pulse: admixture over a short span
 fits one exponential too, and the test has little power with few
-chromosomes. It needs the jackknife.
+chromosomes. The check needs the jackknife.
 
 `decay` is the full-data fit C + A exp(-m d) (m in generations) between 0.5
 and 100 cM; the jackknife over chromosomes gives the estimate and SE to
-report. The decay is bounded to (0, 500]: a value at 500, as in the toy
-example above (4 admixed samples), means the curve does not determine a
-date. Check the `corr` column of the bins for a smooth decay.
+report. The decay is bounded to (0, 500]: a value at 500 means the curve
+does not determine a date, and popmix warns when the decay fits the curve
+no better than a constant, as in the toy example above (4 admixed
+samples). Check the `corr` column of the bins for a smooth decay.
 
 ## Caveats
 
 - ROLLOFF needs many admixed samples; with one or a few, use
   [dates](dates.md).
-- The fit is kept within (0, 500] generations, where ROLLOFF's nls is
-  unbounded; on noisy curves the two then differ, and where the curve
-  determines a date they agree
+- popmix keeps the fit within (0, 500] generations, where ROLLOFF's nls
+  is unbounded: the two differ on noisy curves and agree where the curve
+  determines a date
   ([ROLLOFF matched behaviour](https://github.com/trianglegrrl/popmix/blob/main/DEVIATIONS.md#rolloff-admixtools-702)).
 - The jackknife weights each chromosome present by its SNPs; ROLLOFF's
   expfit.sh assumes chromosomes 1-22.

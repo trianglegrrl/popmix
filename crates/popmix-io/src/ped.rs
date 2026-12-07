@@ -115,8 +115,21 @@ impl PedReader {
         let file = File::open(&self.ped_path).with_path(&self.ped_path)?;
         let reader = BufReader::new(file);
 
+        let mut n_lines = 0;
         for (sample_idx, line) in reader.lines().enumerate() {
             let line = line.with_path(&self.ped_path)?;
+            // one line per sample of the .pedind (or of the .ped itself): a
+            // line past them had no column to go in
+            if sample_idx >= n_samples {
+                return Err(PopmixError::ParseError {
+                    path: self.ped_path.clone().into(),
+                    line: sample_idx + 1,
+                    details: format!(
+                        "the .ped has more lines than the {n_samples} samples in the .pedind"
+                    ),
+                });
+            }
+            n_lines = sample_idx + 1;
             let fields: Vec<&str> = line.split_whitespace().collect();
 
             // Skip first 6 columns (FID, IID, PID, MID, SEX, PHENO)
@@ -130,9 +143,11 @@ impl PedReader {
                     path: self.ped_path.clone().into(),
                     line: sample_idx + 1,
                     details: format!(
-                        "Expected {} or {} columns, got {}",
+                        "Expected {} or {} columns (6 or 7 sample columns, then 2 alleles for \
+                         each of the {} SNPs), got {}",
                         6 + 2 * n_snps,
                         7 + 2 * n_snps,
+                        n_snps,
                         fields.len()
                     ),
                 });
@@ -156,6 +171,14 @@ impl PedReader {
                 let geno = parse_ped_genotype(a1, a2, allele_lookup[snp_idx]);
                 data[[snp_idx, sample_idx]] = geno as u8;
             }
+        }
+
+        // a sample with no line would read as homozygous at every SNP
+        if n_lines < n_samples {
+            return Err(PopmixError::data(format!(
+                "{}: the .ped has {n_lines} lines, fewer than the {n_samples} samples in the .pedind",
+                self.ped_path
+            )));
         }
 
         let mut snps = self.snps.clone();
@@ -240,11 +263,9 @@ fn read_map_file(path: &str) -> Result<(Vec<Snp>, bool)> {
 
         let chromosome = Chromosome::parse(fields[0]);
         let id = fields[1].to_string();
-        let position_morgans: f64 = fields[2].parse().map_err(|_| PopmixError::ParseError {
-            path: path.to_string().into(),
-            line: line_num + 1,
-            details: format!("Invalid genetic position: {}", fields[2]),
-        })?;
+        // nan and inf are refused, as the .snp and .bim readers refuse them
+        let position_morgans =
+            crate::parse_genetic_position(fields[2], Path::new(path), line_num + 1)?;
         let position_bp: u32 = fields[3].parse().map_err(|_| PopmixError::ParseError {
             path: path.to_string().into(),
             line: line_num + 1,
@@ -403,6 +424,69 @@ mod tests {
     }
 
     use super::*;
+
+    /// A PED set of 2 SNPs: `ped` lines, with a .pedind of `pedind` lines
+    /// when given.
+    fn ped_set(dir: &Path, map: &str, ped: &str, pedind: Option<&str>) -> std::path::PathBuf {
+        let p = dir.join("x");
+        std::fs::write(format!("{}.map", p.display()), map).unwrap();
+        std::fs::write(format!("{}.ped", p.display()), ped).unwrap();
+        if let Some(ind) = pedind {
+            std::fs::write(format!("{}.pedind", p.display()), ind).unwrap();
+        }
+        p
+    }
+
+    const MAP: &str = "1 s1 0.01 100 C T\n1 s2 0.02 200 G A\n";
+    const PED: &str = "P a 0 0 0 -9 C C G A\nP b 0 0 0 -9 C T A A\nP c 0 0 0 -9 T T G G\n";
+
+    #[test]
+    fn a_ped_with_more_lines_than_the_pedind_has_samples_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = ped_set(dir.path(), MAP, PED, Some("P a 0 0 0 -9\nP b 0 0 0 -9\n"));
+        let err = PedReader::new(&p)
+            .unwrap()
+            .read_all()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("the .ped has more lines than the 2 samples in the .pedind"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_ped_with_fewer_lines_than_the_pedind_has_samples_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = ped_set(
+            dir.path(),
+            MAP,
+            PED,
+            Some("P a 0 0 0 -9\nP b 0 0 0 -9\nP c 0 0 0 -9\nP d 0 0 0 -9\n"),
+        );
+        let err = PedReader::new(&p)
+            .unwrap()
+            .read_all()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("the .ped has 3 lines, fewer than the 4 samples in the .pedind"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_map_genetic_position_that_is_not_finite_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = ped_set(
+            dir.path(),
+            "1 s1 nan 100 C T\n1 s2 0.02 200 G A\n",
+            PED,
+            None,
+        );
+        let err = PedReader::new(&p).err().unwrap().to_string();
+        assert!(err.contains("is not a finite number"), "{err}");
+    }
 
     #[test]
     fn test_parse_allele() {

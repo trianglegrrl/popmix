@@ -321,11 +321,11 @@ fn random_start(n: usize, m: usize, k: usize, seed: u64) -> (Vec<f64>, Vec<f64>)
 /// given P, a sample at a time) 1.
 fn check(geno: &PackedGenotypes, k: usize, min_samples: usize) -> Result<()> {
     if k < 1 {
-        return Err(PopmixError::parameter("K", "must be at least 1"));
+        return Err(PopmixError::parameter("k", "must be at least 1"));
     }
     if geno.n_samples() < min_samples || geno.n_snps() < 1 {
         return Err(PopmixError::data(format!(
-            "{} samples and {} SNPs: too few to fit",
+            "ADMIXTURE needs at least {min_samples} samples and 1 SNP, got {} samples and {} SNPs",
             geno.n_samples(),
             geno.n_snps()
         )));
@@ -507,7 +507,7 @@ pub fn admixture_cv(
     // each genotype's fold is kept in a byte
     if !(2..=256).contains(&folds) {
         return Err(PopmixError::parameter(
-            "folds",
+            "cv",
             format!("cross-validation takes 2 to 256 folds, not {folds}"),
         ));
     }

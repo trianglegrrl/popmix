@@ -25,7 +25,7 @@ def caught(n_components: int) -> list[str]:
 
 def test_as_many_components_as_samples_warns():
     assert caught(4) == ["PCA: PC4 (of 4 asked for) has eigenvalue 0, so its coordinates are arbitrary: ask for "
-                         "fewer components"]
+                         "at most 3 components"]
 
 
 def test_fewer_components_than_samples_do_not_warn():

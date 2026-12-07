@@ -111,7 +111,7 @@ impl PlinkReader {
             if mmap.len() < 3 {
                 return Err(PopmixError::InvalidFileFormat {
                     path: bed_path.into(),
-                    details: "File too small to contain PLINK header".to_string(),
+                    details: "too short for the 3-byte .bed header".to_string(),
                 });
             }
 
@@ -119,7 +119,7 @@ impl PlinkReader {
                 return Err(PopmixError::InvalidFileFormat {
                     path: bed_path.into(),
                     details: format!(
-                        "Invalid PLINK magic number: {:02x} {:02x} {:02x}",
+                        "starts with {:02x} {:02x} {:02x}, not 6c 1b 01 (a SNP-major PLINK .bed)",
                         mmap[0], mmap[1], mmap[2]
                     ),
                 });

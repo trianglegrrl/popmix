@@ -56,10 +56,10 @@ population, so `Populations` equals `Samples`.
 
 - The order of the short population list depends on the format; use
   [populations](populations.md) for a sorted list with counts.
-- `info` does not read genotypes, so it does not validate them; a damaged
-  `.geno` shows up only when a command reads it.
+- `info` skips the genotypes, so a damaged `.geno` shows up only when
+  another command reads it.
 
 ## Reference
 
-No single reference tool; it plays the role of looking at the `.ind` and
-`.snp` files (or `wc -l`) before a convertf or admixtools2 run.
+No single reference tool; it replaces inspecting the `.ind` and `.snp`
+files (or `wc -l`) before a convertf or admixtools2 run.

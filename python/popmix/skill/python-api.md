@@ -12,14 +12,14 @@ pm.init_threads(4)
 f2 = pm.extract_f2("family", ["French", "Yoruba", "Simulation.1"])
 ```
 
-Every name in `popmix.__all__` is listed below, and every field of every
-result (tests/python/test_skill.py checks both, so this file cannot fall
+This file lists every name in `popmix.__all__` and every field of every
+result (tests/python/test_skill_api.py checks both, so the file cannot fall
 behind the package). `help(pm.<name>)` gives the full docstring, with every
 parameter.
 
-Most f-statistic functions take `data` or `f2_blocks`: an `F2Blocks`, or a
-genotype prefix (f2 blocks are then extracted for the populations used), as
-the commands' `--input` and `--f2-dir`.
+Most f-statistic functions take `data` or `f2_blocks`: an `F2Blocks` (as the
+commands' `--f2-dir`) or a genotype prefix (as `--input`), from which f2
+blocks are extracted for the populations used.
 
 ## Setup, versions and errors
 

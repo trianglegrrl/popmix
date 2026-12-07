@@ -49,12 +49,12 @@ def graph_leaves(edges: list) -> list:
 @click.option("--graph", "graph_file", required=True, type=click.Path(exists=True, dir_okay=False),
               help='Graph file: one edge per line, "from to"; the leaves are the populations')
 @click.option("--admix-weights", default=None,
-              help="Fit at these admixture weights (comma-separated, one per admixture node) "
-                   "instead of optimizing them")
+              help="Fit at these admixture weights (comma-separated, one per admixture node in order of "
+                   "first appearance) instead of optimizing them")
 @click.option("--numstart", type=click.IntRange(min=1), default=10,
               help="Random starts for the admixture weights (default: 10)")
 @click.option("--seed", type=int, default=1, help="Seed for the random starts (default: 1)")
-@click.option("--diag", type=float, default=1e-4, help="Edge-length regularization (default: 1e-4)")
+@click.option("--diag", type=float, default=1e-4, help="Regularization of the edge-length fit (default: 1e-4)")
 @click.option("--diag-f3", type=float, default=1e-5, help="f3 covariance regularization (default: 1e-5)")
 @click.option("--unconstrained", is_flag=True, default=False,
               help="Allow negative drift lengths and weights outside [0, 1]")
@@ -212,7 +212,7 @@ def find_graphs(populations: list, nadmix: int, outgroup: str | None, method: st
         else:
             click.echo(f"find-graphs: {len(populations)} populations, {nadmix} admixture, {method} search")
             click.echo(f"Graphs fitted: {n_evaluated}, each with {n_params} parameters. The best score of many "
-                       "is optimistic: compare graphs out of sample or with compare_fits.")
+                       "is optimistic: compare graphs out of sample or with popmix.compare_fits in Python.")
             for rank, (g, o) in enumerate(zip(shown, oos), 1):
                 click.echo()
                 tail = "" if o is None else f", out of sample {o:.4f}"

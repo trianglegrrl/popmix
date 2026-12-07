@@ -21,7 +21,7 @@ popmix merge --file-a PREFIX --file-b PREFIX --output PREFIX --output-format FOR
 | `--output-format`, `-of` | `ancestrymap`, `eigenstrat`, `ped`, `packedped`, `plink`, `packedancestrymap`, `tgeno`, `vcf` | required | Output format (`vcf` as [convertf](convertf.md) writes it). |
 | `--input-format-a`, `-ifa` | `ancestrymap`, `eigenstrat`, `ped`, `packedped`, `plink`, `packedancestrymap`, `tgeno`, `vcf` | none (auto-detected) | Format of file A. |
 | `--input-format-b`, `-ifb` | `ancestrymap`, `eigenstrat`, `ped`, `packedped`, `plink`, `packedancestrymap`, `tgeno`, `vcf` | none (auto-detected) | Format of file B. |
-| `--strandcheck`/`--no-strandcheck` | flag | `--strandcheck` | Reconcile strands: complemented alleles are the same SNP on the other strand, and A/T and C/G SNPs are left out because their strand cannot be told. `--no-strandcheck` when both files are on one strand (two releases of one panel, such as two AADR 1240K releases): A/T and C/G SNPs are kept, and complemented alleles count as a mismatch, as mergeit `strandcheck: NO`. |
+| `--strandcheck`/`--no-strandcheck` | flag | `--strandcheck` | Reconcile strands: complemented alleles are the same SNP on the other strand, and A/T and C/G SNPs are left out because their strand is ambiguous. Use `--no-strandcheck` when both files are on one strand (two releases of one panel, such as two AADR 1240K releases): it keeps A/T and C/G SNPs and counts complemented alleles as a mismatch, as mergeit `strandcheck: NO`. |
 
 ## Inputs and outputs
 
@@ -57,9 +57,9 @@ popmix merge -a aadr_v66p1 -b my_samples.vcf.gz \
 
 ## Reading the result
 
-When the two datasets share less than 90% of the smaller one's SNPs they
+When the two datasets share less than 90% of the smaller one's SNPs, they
 were ascertained on different panels (the AADR's 1240K and Human Origins,
-say), and popmix warns: the merged data keep only the shared SNPs, a panel
+say), and popmix warns. The merged data keep only the shared SNPs, a panel
 of their own, so compare f-statistics only among populations taken from
 the merged data, never with f2 blocks extracted from either input.
 

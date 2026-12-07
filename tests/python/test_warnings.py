@@ -43,5 +43,5 @@ def test_the_cli_prints_a_warning_as_one_line():
     assert run.returncode == 0
     lines = run.stderr.splitlines()
     assert lines == [f"Warning: {MULTIALLELIC}: skipped 4 records that are not biallelic SNPs "
-                     "(1 multiallelic, 3 indels or symbolic alleles)"]
+                     "(1 multiallelic, 3 indels or other non-ACGT alleles)"]
     assert "Format: vcf" in run.stdout

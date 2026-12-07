@@ -458,8 +458,8 @@ fn a_merge_whose_alleles_disagree_at_many_shared_snps_is_refused_as_another_buil
     .to_string();
     assert!(
         err.contains(
-            "file A and file B disagree on the alleles of 11 of the 100 SNPs at positions they \
-             share (11%)"
+            "file A and file B disagree on the alleles of 11 of the 100 comparable SNPs at \
+             positions they share (11%)"
         ),
         "{err}"
     );
@@ -505,4 +505,39 @@ fn too_few_mismatches_to_judge_a_build_are_left_out_not_refused() {
     )
     .unwrap();
     assert_eq!(merged.len(), 11);
+}
+
+/// `snps` with every genetic position 0, as a VCF's read.
+fn no_map(snps: Vec<Snp>) -> Vec<Snp> {
+    snps.into_iter()
+        .map(|s| Snp {
+            position_morgans: 0.0,
+            ..s
+        })
+        .collect()
+}
+
+#[test]
+fn a_file_a_with_no_map_takes_file_b_s() {
+    let b: Vec<Snp> = (1..=5).map(|k| make_snp(1, 100 * k, 'A', 'G')).collect();
+    let a = no_map(b.clone());
+    let (merged, _, _) =
+        plan_merge(&[make_sample("a", "P")], &a, &[make_sample("b", "Q")], &b).unwrap();
+    let positions: Vec<f64> = merged.iter().map(|m| m.snp.position_morgans).collect();
+    assert_eq!(positions, vec![0.0001, 0.0002, 0.0003, 0.0004, 0.0005]);
+}
+
+#[test]
+fn a_file_a_with_a_map_keeps_it() {
+    let a: Vec<Snp> = (1..=5).map(|k| make_snp(1, 100 * k, 'A', 'G')).collect();
+    let b: Vec<Snp> = a
+        .iter()
+        .map(|s| Snp {
+            position_morgans: s.position_morgans * 2.0,
+            ..s.clone()
+        })
+        .collect();
+    let (merged, _, _) =
+        plan_merge(&[make_sample("a", "P")], &a, &[make_sample("b", "Q")], &b).unwrap();
+    assert_eq!(merged[4].snp.position_morgans, 0.0005);
 }

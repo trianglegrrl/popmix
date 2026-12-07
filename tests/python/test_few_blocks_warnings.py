@@ -60,8 +60,8 @@ def test_qpadm_warns_when_its_f4_statistics_are_many_for_the_blocks(family6):
     g = f2.n_blocks
     messages = caught(lambda: pm.qpadm(f2, ["French_1", "Yoruba_1"], RIGHT, "Simulation.1"))
     assert messages == [f"{g} jackknife blocks for 6 f4 statistics: chi-squared treats their jackknife covariance "
-                        f"as known, which inflates it about {(g - 1) / (g - 8):.2f}-fold here, so p is too small "
-                        "(use more blocks or fewer populations)"]
+                        f"as known, which inflates the chi-squared about {(g - 1) / (g - 8):.2f}-fold here, so p is too "
+                        "small (use more blocks or fewer populations)"]
 
 
 def test_qpwave_with_few_statistics_for_its_blocks_does_not_warn(family6):
@@ -84,7 +84,7 @@ def test_qpwave_warns_when_the_blocks_cannot_estimate_the_covariance(family6):
 
 def test_dates_warns_about_three_chromosomes():
     messages = caught(lambda: pm.dates(SMALL, "Simulation.1", ["French", "Yoruba"]))
-    assert messages == ["DATES: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)"]
+    assert messages == ["DATES: the jackknife over 3 chromosomes (fewer than 10) gives a rough standard error"]
 
 
 def test_dates_without_the_jackknife_does_not_warn():
@@ -97,12 +97,12 @@ def test_rolloff_warns_about_three_chromosomes():
     assert messages == ["ROLLOFF: the decay fits the LD curve no better than a constant does (F = 2.61, p = 0.08 "
                         "over 91 bins), so the curve shows no admixture LD to date: the 156.3285 generations "
                         "reported is not a date",
-                        "ROLLOFF: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)"]
+                        "ROLLOFF: the jackknife over 3 chromosomes (fewer than 10) gives a rough standard error"]
 
 
 def test_the_cli_prints_the_warning_on_stderr():
     out = subprocess.run(["popmix", "dates", "-i", SMALL, "--admixed", "Simulation.1", "--sources", "French,Yoruba"],
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert "Warning: DATES: the jackknife over 3 chromosomes gives a rough standard error (fewer than 10)" in \
+    assert "Warning: DATES: the jackknife over 3 chromosomes (fewer than 10) gives a rough standard error" in \
         out.stderr

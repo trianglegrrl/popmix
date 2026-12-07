@@ -102,7 +102,7 @@ impl TgenoRows {
         }
         if keep.len() != reader.snps().len() {
             return Err(PopmixError::Internal(format!(
-                "{} SNPs selected of {}",
+                "the SNP selection has {} entries for {} SNPs",
                 keep.len(),
                 reader.snps().len()
             )));

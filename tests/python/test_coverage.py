@@ -73,8 +73,8 @@ def test_the_table_gives_each_rules_ploidy(ancient):
 def test_low_coverage_pca_samples_warn(ancient):
     messages = caught(lambda: pm.smartpca(ancient, ["French", "Yoruba"], n_components=2, outlier_iterations=0))
     assert messages == ["1 PCA sample(s) miss more than half of the SNPs (up to 60%): the axes are best built "
-                        "from well-covered samples, with low-coverage ones projected (--project-pops, with "
-                        "--lsqproject)"]
+                        "from well-covered samples, with low-coverage ones projected (project_pops with "
+                        "lsqproject, --project-pops --lsqproject)"]
 
 
 def test_projecting_them_does_not(ancient, tmp_path):

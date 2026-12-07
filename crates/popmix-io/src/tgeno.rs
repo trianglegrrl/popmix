@@ -64,7 +64,7 @@ impl TgenoReader {
         if !is_tgeno_format(&geno_path)? {
             return Err(PopmixError::InvalidFileFormat {
                 path: geno_path,
-                details: "expected a TGENO header".to_string(),
+                details: "not TGENO: the file does not start with TGENO".to_string(),
             });
         }
         crate::packedancestrymap::check_header_counts(

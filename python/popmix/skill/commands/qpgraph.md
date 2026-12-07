@@ -1,8 +1,8 @@
 # popmix qpgraph
 
-Fit an admixture graph to the data, as admixtools2 `qpgraph()`: drift
-lengths and admixture weights are chosen to best predict f3(base; i, j) for
-every pair of the graph's leaves, and the fit is scored.
+Fit an admixture graph to the data, as admixtools2 `qpgraph()`: choose
+drift lengths and admixture weights that best predict f3(base; i, j) for
+every pair of the graph's leaves, and score the fit.
 
 ## Synopsis
 
@@ -39,13 +39,13 @@ popmix qpgraph --graph FILE (--input PREFIX | --f2-dir DIR) [--admix-weights W1,
 | `--transitions-only` | flag | off | With `--input`: use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | With `--input`: drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | With `--input`: drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | With `--input`: use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | With `--input`: never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | With `--input`: use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | With `--input`: never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--relabel` | text (path) | none | With `--input`: give samples new populations: `ID POPULATION` per line, as admixtools2 `inds`/`pops`. Population names given to the command are those after relabelling. |
 | `--relabel-pops` | text (path) | none | With `--input`: rename populations: `OLD NEW` per line, applied after `--relabel` (merge two populations by giving them one name). |
-| `--format` | `text`, `json`, `tsv` | `text` | `text`: score, worst residual and the edges; `json`: pops, score, edges (from, to, type, weight, low, high), f3 (pop1, pop2, pop3, est, se, fit, diff, z, p) and opt (each start's weights, score, evaluations, convergence); `tsv`: the edge table. |
+| `--format` | `text`, `json`, `tsv` | `text` | `text`: score, parameters and penalized score, out-of-sample score, worst residual and the edges; `json`: pops, score, score_out_of_sample, n_f3, n_params, dof, penalized_score, edges (from, to, type, weight, low, high), f3 (pop1, pop2, pop3, est, se, fit, diff, z, p) and opt (each start's weights, score, evaluations, convergence); `tsv`: the edge table. |
 
 ## Inputs and outputs
 
@@ -56,6 +56,8 @@ writes) and genotypes or f2 blocks holding every leaf. Output:
 qpGraph: 3 populations, 6 edges
 f3 base population: Yoruba
 Score: 0.0001
+Parameters: 5 for 3 f3 statistics (-2 dof); penalized score 10.0001
+Out-of-sample score (alternate blocks): 6.3803
 Worst f3 residual: f3(Yoruba; French, French) z = 0.01
 
   from             to               type   weight
@@ -110,8 +112,8 @@ popmix qpgraph --f2-dir f2_graph --graph my.graph --numstart 50 --plot my.pdf
   **penalized score** adds twice the parameters (AIC-style), and the
   **out-of-sample score** fits on alternate jackknife blocks and scores on
   the others: neither falls just because a graph has more parameters.
-- A warning that starts reaching the best score disagree on the weights
-  means the f3 statistics do not determine them: report the range, not
+- If popmix warns that starts reaching the best score disagree on the
+  weights, the f3 statistics do not determine them: report the range, not
   one value.
 - **Worst f3 residual**: |z| over about 3 means the graph misses that
   relation; `--plot-fit` shows all of them.
@@ -119,7 +121,7 @@ popmix qpgraph --f2-dir f2_graph --graph my.graph --numstart 50 --plot my.pdf
   admixture proportions, the two into one node summing to 1. `low` and
   `high` (JSON, TSV) give the range of an admixture weight over the random
   starts; they are empty for drift edges and with `--admix-weights`.
-- Drift lengths of 0 are common: edges the data cannot resolve, or
+- Drift lengths of 0 are common: edges the data cannot resolve, or edges
   constrained at the 0 bound.
 
 ## Caveats

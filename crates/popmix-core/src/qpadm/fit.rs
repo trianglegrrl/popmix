@@ -122,8 +122,9 @@ pub(crate) fn fit_rank(
     let k = m.min(n);
     if rnk > k {
         return Err(PopmixError::parameter(
-            "rank",
-            format!("{rnk} exceeds the f4 matrix's {k} singular values"),
+            "rnk",
+            // the wording docs/cleanroom/qpadm-fit.md specifies
+            format!("rank {rnk} exceeds the f4 matrix's {k} singular values"),
         ));
     }
 

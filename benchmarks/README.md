@@ -16,11 +16,11 @@ python benchmarks/run.py --cases pca,kinship --repeats 3
 python benchmarks/report.py benchmarks/results/<host>-<date>.json   # Markdown table
 ```
 
-The input is AdmixTools 8 convertf's PACKEDANCESTRYMAP subset of AADR v66.p1
-to 16 populations (473 individuals, 1,233,013 SNPs), made once in the
+The input is a PACKEDANCESTRYMAP subset of AADR v66.p1 to 16 populations
+(473 individuals, 1,233,013 SNPs), made once by AdmixTools 8 convertf in the
 reference cache; the PCA and kinship cases use its 8 present-day
-populations. Each case is in `cases/` (one module per area): the two command lines and the
-comparison. The f2 cases run popmix with `--pseudohaploid admixtools2`, the
+populations. Each case in `cases/` (one module per area) holds the two
+command lines and the comparison. The f2 cases run popmix with `--pseudohaploid admixtools2`, the
 reference's ploidy rule (DEVIATIONS.md ADMIXTOOLS2-0007), and compare every
 entry at atol 1e-15 + rtol 1e-10.
 
@@ -43,7 +43,7 @@ entry at atol 1e-15 + rtol 1e-10.
 | `rolloff` | ADMIXTOOLS 7.0.2 rolloff (full-precision build) |
 | `dates` | DATES v753 with its numbins fix |
 
-Results are kept in `results/`, with the machine and the tool versions.
+`results/` keeps the results, with the machine and the tool versions.
 `convertf_aadr` was measured on a dedicated GCP `c2d-standard-16` VM
 (`results/gcp-c2d-standard-16-2026-10-28-convertf_aadr.*`): its reference
 takes 40 minutes there and over two and a half hours on a laptop under load,
@@ -83,8 +83,8 @@ python benchmarks/scaling.py                   # every curve, 3 repeats
 python benchmarks/scaling.py --curves snps,threads --repeats 1
 ```
 
-Points already in the output file are skipped, so an interrupted run
-resumes. `report_html.py` renders both result files as one page, with the
+`scaling.py` skips points already in the output file, so an interrupted
+run resumes. `report_html.py` renders both result files as one page, with the
 speed-ups, the agreement of every case and the scaling curves:
 
 ```bash

@@ -336,7 +336,7 @@ pub fn rolloff(
     if options.runmode > 1 {
         return Err(PopmixError::parameter(
             "runmode",
-            format!("{} is not supported", options.runmode),
+            format!("{} is not supported; use 0 or 1", options.runmode),
         ));
     }
     let counts = |g: &PackedGenotypes, s: usize| -> [f64; 3] {
@@ -383,7 +383,12 @@ pub fn rolloff(
         .collect();
     let used: Vec<usize> = (0..m).filter(|&s| weights[s].is_some()).collect();
     if used.len() < 100 {
-        return Err(PopmixError::too_few("ROLLOFF", "SNPs", 100, used.len()));
+        return Err(PopmixError::too_few(
+            "ROLLOFF",
+            "SNPs that pass its filters",
+            100,
+            used.len(),
+        ));
     }
     let numbins = (options.maxdis / options.binsize).round() as usize + 5;
     let out_bins = numbins - 5;

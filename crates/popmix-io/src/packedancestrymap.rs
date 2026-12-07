@@ -121,8 +121,7 @@ impl PackedAncestryMapReader {
         if !is_packed_format(&geno_path)? {
             return Err(PopmixError::InvalidFileFormat {
                 path: geno_path.into(),
-                details: "Expected PACKEDANCESTRYMAP format, found EIGENSTRAT text format"
-                    .to_string(),
+                details: "not PACKEDANCESTRYMAP: the file does not start with GENO".to_string(),
             });
         }
 
@@ -184,7 +183,7 @@ impl PackedAncestryMapReader {
             if mmap.len() < 4 || &mmap[0..4] != b"GENO" {
                 return Err(PopmixError::InvalidFileFormat {
                     path: geno_path.into(),
-                    details: "Invalid PACKEDANCESTRYMAP magic number".to_string(),
+                    details: "not PACKEDANCESTRYMAP: the file does not start with GENO".to_string(),
                 });
             }
 

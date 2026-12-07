@@ -117,7 +117,7 @@ impl AncestryMapReader {
                 return Err(PopmixError::ParseError {
                     path: self.geno_path.clone().into(),
                     line: line_num + 1,
-                    details: format!("Expected 3 columns, got {}", fields.len()),
+                    details: format!("Expected at least 3 columns, got {}", fields.len()),
                 });
             }
 
@@ -129,7 +129,10 @@ impl AncestryMapReader {
                     return Err(PopmixError::ParseError {
                         path: self.geno_path.clone().into(),
                         line: line_num + 1,
-                        details: format!("Invalid genotype count: {}", fields[2]),
+                        details: format!(
+                            "Invalid genotype count {:?} (must be 0, 1, 2 or -1 for missing)",
+                            fields[2]
+                        ),
                     })
                 }
             };
@@ -141,7 +144,7 @@ impl AncestryMapReader {
                 .ok_or_else(|| PopmixError::ParseError {
                     path: self.geno_path.clone().into(),
                     line: line_num + 1,
-                    details: format!("Unknown SNP ID: {snp_id}"),
+                    details: format!("SNP {snp_id:?} is not in the .snp"),
                 })?;
 
             let sample_idx =
@@ -150,7 +153,7 @@ impl AncestryMapReader {
                     .ok_or_else(|| PopmixError::ParseError {
                         path: self.geno_path.clone().into(),
                         line: line_num + 1,
-                        details: format!("Unknown sample ID: {sample_id}"),
+                        details: format!("sample {sample_id:?} is not in the .ind"),
                     })?;
 
             // the count is the EIGENSTRAT code, as convertf writes it

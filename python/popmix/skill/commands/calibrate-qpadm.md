@@ -28,7 +28,7 @@ popmix calibrate-qpadm REPLICATES... --target T --left S1,S2 --right R1,R2,R3 [-
 | `--transitions-only` | flag | off | Use only transitions, as admixtools2 `transversions = FALSE`. |
 | `--minmaf` | number (0-0.5) | 0 | Drop SNPs whose minor allele frequency, the populations' alleles pooled, is below this (admixtools2 `minmaf`). |
 | `--maxmaf` | number (0-0.5) | 0.5 | Drop SNPs whose pooled minor allele frequency is above this (admixtools2 `maxmaf`). |
-| `--keep-snps` | text (path) | none | Use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
+| `--keep-snps` | text (path) | none | Use only the SNP IDs in this file (one per line, or a `.snp`/`.bim` file). As admixtools2 `keepsnps`, it overrides `--maxmiss`, the MAF bounds, `--transversions-only`, `--transitions-only` and the autosome restriction (chromosome X SNPs listed are used); polymorphism and `--exclude-snps` still apply. |
 | `--exclude-snps` | text (path) | none | Never use the SNP IDs in this file (popmix's own; admixtools2 has none). |
 | `--keep-inds` | text (path) | none | Use only the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
 | `--exclude-inds` | text (path) | none | Never use the sample IDs in this file (one per line, or a `.ind`/`.fam` file). |
@@ -37,7 +37,7 @@ popmix calibrate-qpadm REPLICATES... --target T --left S1,S2 --right R1,R2,R3 [-
 
 ## Inputs and outputs
 
-Simulated datasets, which popmix only reads: make them with msprime (or any
+popmix only reads the simulated datasets: make them with msprime (or any
 simulator) in your own script and write each replicate as a VCF or an
 EIGENSTRAT/PLINK dataset; msprime is GPL-3 and popmix never imports it.
 Label VCF samples with `--relabel` (a file of `ID POPULATION` lines).
@@ -73,17 +73,17 @@ popmix calibrate-qpadm sims/rep*.vcf --relabel labels.txt --target C --left A,D 
 
 ## Reading the result
 
-If the simulations make the model true, the rate is its false-positive rate, which should be near `--alpha`; above it, the model's p-values are too small for these data (few blocks, missing data). If they make it false, the rate is the power to reject it. The rate comes with a Wilson 95% interval: with 20 replicates a
+If the simulations make the model true, the rate is its false-positive rate, which should be near `--alpha`; a rate above it means the model's p-values are too small for these data (few blocks, missing data). If they make it false, the rate is the power to reject it. popmix reports the rate with a Wilson 95% interval. With 20 replicates, a
 true rate of 0.05 can show anywhere from 0 to 3 rejections, so simulate
 enough replicates for the precision you need (100 gives about ±0.04).
 
 ## Caveats
 
-- The rates hold for the simulated model, sample sizes, SNP density and
-  missingness only; simulate what your data look like (ancient samples as
+- The rates hold only for the simulated model, sample sizes, SNP density
+  and missingness; simulate what your data look like (ancient samples as
   pseudo-haploid and with missing calls, the SNP panel's ascertainment).
-- f2 blocks are extracted for each replicate with the options given, as
-  `--input` would.
+- popmix extracts f2 blocks for each replicate with the options given, as
+  `--input` does.
 
 ## Reference
 

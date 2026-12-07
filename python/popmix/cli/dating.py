@@ -23,9 +23,9 @@ from ._population_checks import validate_populations
               help="The two comma-separated source (reference) populations")
 @click.option("--binsize", type=float, default=0.0005, help="Distance bin in Morgans (default: 0.0005)")
 @click.option("--maxdis", type=float, default=0.05, help="Largest distance in Morgans (default: 0.05)")
-@click.option("--runmode", type=click.Choice(["0", "1"]), default="1", help="Weights: 1 pA - pB (default), 0 scaled")
+@click.option("--runmode", type=click.Choice(["0", "1"]), default="1", help="SNP weights: 1, pA - pB (default); 0, pA - pB over the square root of the mean frequency")
 @click.option("--chithresh", type=float, default=6.0,
-              help="Leave out pairs in LD in a reference, chi-square at least this (default: 6)")
+              help="Leave out pairs in LD in either reference: chi-square at least this (default: 6)")
 @click.option("--chromosomes", callback=parse_population_list, default="",
               help="Comma-separated chromosomes to use (default: all autosomes)")
 @click.option("--lval", type=float, default=0.5, help="Fit the decay from this distance in cM (default: 0.5)")
@@ -98,10 +98,10 @@ def _date_line(r: pm.DatesResult) -> str:
 def dates(input_prefix: str, admixed: str, sources: list,
           bin_width: float, max_distance: float, min_distance: float, generation_time: float,
           generation_time_se: float, sample_age: float, sample_age_se: float, jackknife: bool, qbin: int, compat: str | None, output_format: str):
-    """Estimate admixture date using DATES algorithm.
+    """Estimate the date of admixture with DATES.
 
-    DATES estimates the time since admixture by fitting an exponential decay
-    to weighted linkage disequilibrium as a function of genetic distance.
+    DATES estimates the time since admixture by fitting an exponential to
+    the decay of weighted ancestry covariance with genetic distance.
     """
     if len(sources) != 2:
         fail(pm.InputError(f"--sources takes two populations, got {len(sources)}"))

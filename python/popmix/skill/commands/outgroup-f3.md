@@ -2,8 +2,8 @@
 
 A matrix of outgroup f3(outgroup; A, B) for every pair of the populations:
 the drift A and B share since they split from the outgroup. The standard
-way to see which populations are closest to each other; with `--heatmap`,
-also a picture.
+way to see which populations are closest to each other; `--heatmap` also
+draws it.
 
 ## Synopsis
 
@@ -65,8 +65,8 @@ scale. With `--value z` the entries are est / se.
 ## Caveats
 
 - From genotypes this is `qp3pop --outgroup-mode` (not normalized, bias
-  corrected); from `--f2-dir`, f3 from the blocks. Each pair uses its own
-  SNPs from genotypes.
+  corrected), and each pair uses its own SNPs; from `--f2-dir`, it is f3
+  from the blocks.
 - `--heatmap` needs matplotlib (`pip install popmix[plot]`).
 
 ## Reference
