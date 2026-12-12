@@ -6,6 +6,15 @@ READv2, in one Rust library with a Python package and a command line. It's
 fast (often more than 10 times faster than the original tool), and every
 analysis is tested against the original on real data.
 
+popmix is one of three tools built for pipelines and AI agents: popmix runs
+population-genetics analyses, [eveHap](https://github.com/trianglegrrl/eveHap)
+calls mtDNA haplogroups, and [yallHap](https://github.com/trianglegrrl/yallHap)
+calls Y-chromosome haplogroups. Each runs from the command line or from
+Python. Each also ships a skill that tells an agent such as Claude Code which
+command answers which question. Each tool's test suite runs the skill's
+examples and checks the skill against the command line, so the skill matches
+the installed version.
+
 ## What it does
 
 | Question | Analyses |
